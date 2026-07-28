@@ -97,10 +97,13 @@ if (health.status !== 'ok') fail(`unexpected /health payload: ${JSON.stringify(h
 console.log(`smoke: /health ok (protocol v${health.protocolVersion})`);
 
 const ready = await fetch(`${BASE}/health/ready`);
-if (ready.status !== 503) fail(`expected 503 from /health/ready without a database, got ${ready.status}`);
+if (ready.status !== 503)
+  fail(`expected 503 from /health/ready without a database, got ${ready.status}`);
 console.log('smoke: /health/ready reports not-ready without a database, as designed');
 
-const hello = await handshake(health.protocolVersion).catch((error) => fail(`handshake: ${error.message}`));
+const hello = await handshake(health.protocolVersion).catch((error) =>
+  fail(`handshake: ${error.message}`),
+);
 if (hello.protocolVersion !== health.protocolVersion) {
   fail(`handshake returned protocol ${hello.protocolVersion}`);
 }

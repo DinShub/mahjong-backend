@@ -24,18 +24,18 @@ curl -i localhost:3000/health/ready # 200 when Mongo answers, 503 while it does 
 
 ## Scripts
 
-| Script | What |
-|--------|------|
-| `npm run dev` | tsc watch + `node --watch` on the output |
-| `npm start` | build, then run `dist/main.js` |
-| `npm run build` | `tsc` + `tsc-alias` (rewrites path aliases in the emitted ESM) |
-| `npm run typecheck` | `tsc --noEmit` over src, test and scripts |
-| `npm run lint` / `lint:fix` | eslint (flat config, type-aware) |
-| `npm run format` / `format:check` | prettier |
-| `npm test` / `test:watch` / `test:cov` | vitest |
-| `npm run smoke` | boots the **built** output and asserts health + a real socket handshake |
-| `npm run emit:contracts` | regenerate `dist-contracts/` |
-| `npm run check:contracts` | fail if `dist-contracts/` is stale |
+| Script                                 | What                                                                    |
+| -------------------------------------- | ----------------------------------------------------------------------- |
+| `npm run dev`                          | tsc watch + `node --watch` on the output                                |
+| `npm start`                            | build, then run `dist/main.js`                                          |
+| `npm run build`                        | `tsc` + `tsc-alias` (rewrites path aliases in the emitted ESM)          |
+| `npm run typecheck`                    | `tsc --noEmit` over src, test and scripts                               |
+| `npm run lint` / `lint:fix`            | eslint (flat config, type-aware)                                        |
+| `npm run format` / `format:check`      | prettier                                                                |
+| `npm test` / `test:watch` / `test:cov` | vitest                                                                  |
+| `npm run smoke`                        | boots the **built** output and asserts health + a real socket handshake |
+| `npm run emit:contracts`               | regenerate `dist-contracts/`                                            |
+| `npm run check:contracts`              | fail if `dist-contracts/` is stale                                      |
 
 ## Layout
 
@@ -80,11 +80,11 @@ any is missing or malformed, listing every problem at once.
 
 ## Testing
 
-| Level | Where |
-|-------|-------|
-| Unit | `src/**/*.spec.ts` |
-| E2E | `test/*.e2e.test.ts` — real Fastify app, real socket.io client |
-| Boot | `npm run smoke` — the built artifact under real Node ESM |
+| Level | Where                                                          |
+| ----- | -------------------------------------------------------------- |
+| Unit  | `src/**/*.spec.ts`                                             |
+| E2E   | `test/*.e2e.test.ts` — real Fastify app, real socket.io client |
+| Boot  | `npm run smoke` — the built artifact under real Node ESM       |
 
 Coverage thresholds are enforced by vitest: 70% globally, 90% for `src/contracts/**`. The engine's
 own ≥95% gate arrives with M1.

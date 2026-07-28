@@ -31,8 +31,8 @@ export default tseslint.config(
     languageOptions: {
       globals: { ...globals.node },
       parserOptions: {
-        // This config file is not in any tsconfig; let the default project cover it.
-        projectService: { allowDefaultProject: ['eslint.config.mjs'] },
+        // Plain-JS files that no tsconfig covers; let the default project handle them.
+        projectService: { allowDefaultProject: ['eslint.config.mjs', 'scripts/*.mjs'] },
         tsconfigRootDir: import.meta.dirname,
       },
     },
@@ -72,7 +72,15 @@ export default tseslint.config(
     },
   },
   {
-    files: ['scripts/**/*.ts', 'vitest.config.ts', 'eslint.config.mjs'],
+    files: ['scripts/**/*.ts', 'vitest.config.ts'],
+    rules: {
+      'no-console': 'off',
+    },
+  },
+  {
+    // Plain JS: tooling scripts and this config. Type-aware rules have no types to work with.
+    files: ['**/*.mjs'],
+    extends: [tseslint.configs.disableTypeChecked],
     rules: {
       'no-console': 'off',
     },
