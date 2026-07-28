@@ -1,0 +1,19 @@
+node_modules/
+dist/
+coverage/
+*.tsbuildinfo
+
+# Secrets — .env.example is committed, .env is not.
+.env
+.env.*
+!.env.example
+
+# Editor / OS noise
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+*.swp
+
+# NOTE: dist-contracts/ is deliberately NOT ignored. It is the emitted contract the frontend
+# syncs from, and committing it makes protocol changes reviewable in the diff.

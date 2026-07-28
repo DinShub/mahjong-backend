@@ -1,0 +1,64 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci
+
+      - name: Format
+        run: npm run format:check
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Test
+        run: npm run test:cov
+
+      # dist-contracts/ is committed so protocol changes are reviewable and the frontend can sync
+      # from a tag. This fails if it was not re-emitted after editing src/contracts/.
+      - name: Contract drift
+        run: npm run check:contracts
+
+      - name: Build
+        run: npm run build
+
+      # Runs the built output under real Node ESM. Catches CJS/ESM interop breakage that the
+      # transpiled test suite cannot see.
+      - name: Boot smoke test
+        run: npm run smoke
+
+      # Becomes a gate in M6 (tasks/backlog.md). Advisory until then so an upstream advisory
+      # cannot block an unrelated PR.
+      - name: Dependency audit
+        run: npm audit --audit-level=high
+        continue-on-error: true
+
+      - name: Upload coverage
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: coverage
+          path: coverage/
+          retention-days: 7
