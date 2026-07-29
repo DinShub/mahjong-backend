@@ -5,5 +5,12 @@
     "outDir": "dist"
   },
   "include": ["src/**/*.ts"],
-  "exclude": ["node_modules", "dist", "dist-contracts", "coverage", "**/*.spec.ts"]
+  "exclude": [
+    "node_modules",
+    "dist",
+    "dist-contracts",
+    "coverage",
+    "**/*.spec.ts",
+    "src/engine/testkit.ts"
+  ]
 }

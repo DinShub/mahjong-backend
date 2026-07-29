@@ -38,19 +38,26 @@ export default defineConfig({
       provider: 'v8',
       reporter: ['text-summary', 'lcov'],
       include: ['src/**/*.ts'],
-      exclude: ['src/main.ts', 'src/**/index.ts', 'src/**/*.spec.ts'],
+      exclude: ['src/main.ts', 'src/**/index.ts', 'src/**/*.spec.ts', 'src/engine/testkit.ts'],
       thresholds: {
         lines: 70,
         statements: 70,
         functions: 70,
         branches: 70,
         // The contract is the one thing both repos depend on; hold it to a higher bar.
-        // The engine's own ≥95% gate lands with M1.
         'src/contracts/**': {
           lines: 90,
           statements: 90,
           functions: 90,
           branches: 85,
+        },
+        // The engine is the project's correctness risk. Branches sit lower than lines because a
+        // fair number of them are defensive throws that only a corrupted state could reach.
+        'src/engine/**': {
+          lines: 95,
+          statements: 95,
+          functions: 95,
+          branches: 90,
         },
       },
     },
