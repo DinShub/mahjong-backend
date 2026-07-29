@@ -8,7 +8,14 @@
  * failures that only appear in production, so CI runs it after the build.
  *
  * It also asserts the M0 acceptance criterion end to end: the process starts without a database,
- * answers `/health`, reports `not-ready`, and completes a real socket handshake.
+ * answers `/health` and reports `not-ready`.
+ *
+ * The socket check changed in M3. There is no database here, so no account can be created and no
+ * access token issued — and since M3 the gateway *"authenticates in `handleConnection`"* and closes
+ * anything else *"before joining any room"* (`docs/05-realtime-protocol.md` §1). So the assertion
+ * is now that an unauthenticated socket is refused with `UNAUTHENTICATED`, and a version mismatch
+ * with `PROTOCOL_MISMATCH`. Both still exercise the whole socket stack under real Node ESM, which
+ * is what this script exists for; the authenticated path is covered by `test/*.e2e.test.ts`.
  */
 
 import { spawn } from 'node:child_process';
@@ -68,23 +75,26 @@ async function waitForHealth() {
   fail(`server did not answer ${BASE}/health within ${BOOT_TIMEOUT_MS}ms`);
 }
 
-function handshake(protocolVersion) {
+/** Connect and resolve with whatever the server says first: `session:hello` or `error`. */
+function handshake(auth) {
   return new Promise((resolve, reject) => {
     const socket = io(BASE, {
       transports: ['websocket'],
       reconnection: false,
       timeout: 5000,
-      auth: { protocolVersion },
+      auth,
     });
     const timer = setTimeout(() => {
       socket.disconnect();
-      reject(new Error('no session:hello within 5s'));
+      reject(new Error('no answer within 5s'));
     }, 5000);
-    socket.on('session:hello', (payload) => {
+    const settle = (kind) => (payload) => {
       clearTimeout(timer);
       socket.disconnect();
-      resolve(payload);
-    });
+      resolve({ kind, payload });
+    };
+    socket.on('session:hello', settle('hello'));
+    socket.on('error', settle('error'));
     socket.on('connect_error', (error) => {
       clearTimeout(timer);
       reject(error);
@@ -101,13 +111,24 @@ if (ready.status !== 503)
   fail(`expected 503 from /health/ready without a database, got ${ready.status}`);
 console.log('smoke: /health/ready reports not-ready without a database, as designed');
 
-const hello = await handshake(health.protocolVersion).catch((error) =>
+const anonymous = await handshake({ protocolVersion: health.protocolVersion }).catch((error) =>
   fail(`handshake: ${error.message}`),
 );
-if (hello.protocolVersion !== health.protocolVersion) {
-  fail(`handshake returned protocol ${hello.protocolVersion}`);
+if (anonymous.kind !== 'error' || anonymous.payload.code !== 'UNAUTHENTICATED') {
+  fail(`expected UNAUTHENTICATED for a tokenless socket, got ${JSON.stringify(anonymous)}`);
 }
-console.log('smoke: socket handshake completed, session:hello received');
+console.log('smoke: socket rejects an unauthenticated handshake');
+
+const mismatched = await handshake({
+  protocolVersion: health.protocolVersion + 1,
+  token: 'not-a-real-token',
+}).catch((error) => fail(`handshake: ${error.message}`));
+if (mismatched.kind !== 'error' || mismatched.payload.code !== 'PROTOCOL_MISMATCH') {
+  fail(`expected PROTOCOL_MISMATCH, got ${JSON.stringify(mismatched)}`);
+}
+// The version is checked before the token, so a client on the wrong protocol is told *that*
+// rather than being sent away to fix an authentication problem it does not have.
+console.log('smoke: socket rejects a protocol mismatch ahead of the token check');
 
 child.kill();
 console.log('smoke: ok');

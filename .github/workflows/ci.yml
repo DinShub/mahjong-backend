@@ -29,6 +29,17 @@ jobs:
 
       - run: npm ci
 
+      # A single-node *replica set*, not a standalone: the game-end write is a transaction
+      # (docs/09-database.md § Write strategy) and a standalone mongod cannot run one, so a
+      # standalone here would silently test the development fallback instead of the real path.
+      # The repository contract suite skips itself when no server answers, so this is what makes
+      # it run at all.
+      - name: Start MongoDB
+        uses: supercharge/mongodb-github-action@1.12.0
+        with:
+          mongodb-version: '8.0'
+          mongodb-replica-set: rs0
+
       - name: Format
         run: npm run format:check
 
@@ -40,6 +51,25 @@ jobs:
 
       - name: Test
         run: npm run test:cov
+        env:
+          MONGODB_TEST_URI: mongodb://127.0.0.1:27017/?replicaSet=rs0
+
+      # The migration is the only thing allowed to create an index (docs/09-database.md), so it is
+      # the only thing that can be wrong about one. `--check` reports drift and creates nothing;
+      # this runs it twice, because a migration that is not idempotent is a migration that cannot
+      # be run against production.
+      - name: Index migration
+        run: |
+          npm run migrate
+          npm run migrate
+          npm run migrate:check
+        env:
+          MONGODB_URI: mongodb://127.0.0.1:27017/?replicaSet=rs0
+          MONGODB_DB: mahjong_ci
+          JWT_ACCESS_SECRET: ci-access-secret-ci-access-secret-ci
+          JWT_REFRESH_SECRET: ci-refresh-secret-ci-refresh-secret-ci
+          CORS_ORIGINS: http://localhost:4200
+          SOCKET_ORIGINS: http://localhost:4200
 
       # dist-contracts/ is committed so protocol changes are reviewable and the frontend can sync
       # from a tag. This fails if it was not re-emitted after editing src/contracts/.

@@ -49,9 +49,13 @@ function specifiersOf(source: string): string[] {
 }
 
 describe('contracts isolation', () => {
-  it('has the five modules the backend doc specifies, plus the barrel', async () => {
+  it('has the modules the backend doc specifies, plus the barrel', async () => {
     expect(await contractFiles()).toEqual([
       'actions.ts',
+      // [M3 addition] The HTTP auth contract. `docs/06-backend.md` §1 lists five modules, all of
+      // them the socket protocol; `auth.ts` is here for the same reason they are — a request shape
+      // the frontend re-declares by hand is a shape that drifts.
+      'auth.ts',
       'index.ts',
       'protocol.ts',
       'schemas.ts',

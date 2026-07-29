@@ -168,6 +168,7 @@ export declare const stampIdSchema: z.ZodEnum<{
     oops: "oops";
 }>;
 export declare const errorCodeSchema: z.ZodEnum<{
+    BAD_REQUEST: "BAD_REQUEST";
     UNAUTHENTICATED: "UNAUTHENTICATED";
     TABLE_NOT_FOUND: "TABLE_NOT_FOUND";
     NOT_SEATED: "NOT_SEATED";
@@ -179,7 +180,6 @@ export declare const errorCodeSchema: z.ZodEnum<{
     RATE_LIMITED: "RATE_LIMITED";
     INTERNAL: "INTERNAL";
     PROTOCOL_MISMATCH: "PROTOCOL_MISMATCH";
-    BAD_REQUEST: "BAD_REQUEST";
 }>;
 export declare const ruleConfigSchema: z.ZodObject<{
     profile: z.ZodLiteral<"standard">;
@@ -4335,6 +4335,7 @@ export declare const gameStampPayloadSchema: z.ZodObject<{
 }, z.core.$strict>;
 export declare const protocolErrorSchema: z.ZodObject<{
     code: z.ZodEnum<{
+        BAD_REQUEST: "BAD_REQUEST";
         UNAUTHENTICATED: "UNAUTHENTICATED";
         TABLE_NOT_FOUND: "TABLE_NOT_FOUND";
         NOT_SEATED: "NOT_SEATED";
@@ -4346,11 +4347,47 @@ export declare const protocolErrorSchema: z.ZodObject<{
         RATE_LIMITED: "RATE_LIMITED";
         INTERNAL: "INTERNAL";
         PROTOCOL_MISMATCH: "PROTOCOL_MISMATCH";
-        BAD_REQUEST: "BAD_REQUEST";
     }>;
     message: z.ZodString;
     promptId: z.ZodOptional<z.ZodUUID>;
 }, z.core.$strip>;
+/**
+ * Length bounds only. The *policy* — 12 characters, breach list, no display name inside it — lives
+ * in `modules/auth/password.ts`, because it produces a list of reasons a person can act on and a
+ * schema can only say "invalid". The ceiling is here because it is a resource limit: argon2 is
+ * memory-hard by design, so an unbounded password field is a way to spend the server's RAM.
+ */
+export declare const passwordSchema: z.ZodString;
+/**
+ * Deliberately permissive: `z.email()` rejects addresses that are valid under RFC 5321, and the
+ * only check that actually establishes an address exists is sending mail to it.
+ */
+export declare const emailSchema: z.ZodString;
+export declare const displayNameSchema: z.ZodString;
+export declare const registerRequestSchema: z.ZodObject<{
+    email: z.ZodString;
+    password: z.ZodString;
+    displayName: z.ZodString;
+}, z.core.$strict>;
+export declare const loginRequestSchema: z.ZodObject<{
+    email: z.ZodString;
+    password: z.ZodString;
+}, z.core.$strict>;
+export declare const upgradeRequestSchema: z.ZodObject<{
+    email: z.ZodString;
+    password: z.ZodString;
+    displayName: z.ZodOptional<z.ZodString>;
+}, z.core.$strict>;
+export declare const refreshRequestSchema: z.ZodObject<{
+    refreshToken: z.ZodString;
+}, z.core.$strict>;
+export declare const logoutRequestSchema: z.ZodObject<{
+    refreshToken: z.ZodOptional<z.ZodString>;
+}, z.core.$strict>;
+export declare const changePasswordRequestSchema: z.ZodObject<{
+    currentPassword: z.ZodString;
+    newPassword: z.ZodString;
+}, z.core.$strict>;
 /**
  * Inbound payload schema per client→server event. The gateway looks the schema up by event name,
  * so adding an event without a schema is a type error rather than an unvalidated hole.
@@ -8548,6 +8585,7 @@ export declare const SCHEMA_REGISTRY: {
     }, z.core.$strip>;
     readonly ProtocolError: z.ZodObject<{
         code: z.ZodEnum<{
+            BAD_REQUEST: "BAD_REQUEST";
             UNAUTHENTICATED: "UNAUTHENTICATED";
             TABLE_NOT_FOUND: "TABLE_NOT_FOUND";
             NOT_SEATED: "NOT_SEATED";
@@ -8559,7 +8597,6 @@ export declare const SCHEMA_REGISTRY: {
             RATE_LIMITED: "RATE_LIMITED";
             INTERNAL: "INTERNAL";
             PROTOCOL_MISMATCH: "PROTOCOL_MISMATCH";
-            BAD_REQUEST: "BAD_REQUEST";
         }>;
         message: z.ZodString;
         promptId: z.ZodOptional<z.ZodUUID>;
@@ -8923,6 +8960,30 @@ export declare const SCHEMA_REGISTRY: {
             "well-played": "well-played";
             oops: "oops";
         }>;
+    }, z.core.$strict>;
+    readonly RegisterRequest: z.ZodObject<{
+        email: z.ZodString;
+        password: z.ZodString;
+        displayName: z.ZodString;
+    }, z.core.$strict>;
+    readonly LoginRequest: z.ZodObject<{
+        email: z.ZodString;
+        password: z.ZodString;
+    }, z.core.$strict>;
+    readonly UpgradeRequest: z.ZodObject<{
+        email: z.ZodString;
+        password: z.ZodString;
+        displayName: z.ZodOptional<z.ZodString>;
+    }, z.core.$strict>;
+    readonly RefreshRequest: z.ZodObject<{
+        refreshToken: z.ZodString;
+    }, z.core.$strict>;
+    readonly LogoutRequest: z.ZodObject<{
+        refreshToken: z.ZodOptional<z.ZodString>;
+    }, z.core.$strict>;
+    readonly ChangePasswordRequest: z.ZodObject<{
+        currentPassword: z.ZodString;
+        newPassword: z.ZodString;
     }, z.core.$strict>;
 };
 export type SchemaName = keyof typeof SCHEMA_REGISTRY;

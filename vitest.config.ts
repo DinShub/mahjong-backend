@@ -69,6 +69,24 @@ export default defineConfig({
           functions: 95,
           branches: 90,
         },
+        // The table actor is where a regression is both most likely and least visible: a bug here
+        // does not fail a request, it strands four people mid-hand. Function coverage sits lower
+        // than statements because the module exports a good deal of surface the gateway calls and
+        // the tests reach through the actor instead.
+        'src/modules/tables/**': {
+          lines: 85,
+          statements: 85,
+          functions: 75,
+          branches: 80,
+        },
+        // Authentication has no forgiving failure mode; every branch of it is a decision about
+        // who someone is.
+        'src/modules/auth/**': {
+          lines: 95,
+          statements: 95,
+          functions: 95,
+          branches: 80,
+        },
       },
     },
   },

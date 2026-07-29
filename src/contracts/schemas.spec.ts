@@ -14,12 +14,26 @@ import type {
 } from './actions.js';
 import { STANDARD_RULES } from './actions.js';
 import type {
+  ChangePasswordRequest,
+  LoginRequest,
+  LogoutRequest,
+  RefreshRequest,
+  RegisterRequest,
+  UpgradeRequest,
+} from './auth.js';
+import type {
   GameActionPayload,
   HandshakeAuth,
   ProtocolError,
   TableCreatePayload,
 } from './protocol.js';
 import type {
+  changePasswordRequestSchema,
+  loginRequestSchema,
+  logoutRequestSchema,
+  refreshRequestSchema,
+  registerRequestSchema,
+  upgradeRequestSchema,
   meldWireSchema,
   placementSchema,
   playerInfoSchema,
@@ -79,6 +93,22 @@ export type _TableCreate = Assert<
 >;
 export type _ProtocolError = Assert<
   MutuallyAssignable<z.infer<typeof protocolErrorSchema>, ProtocolError>
+>;
+export type _Register = Assert<
+  MutuallyAssignable<z.infer<typeof registerRequestSchema>, RegisterRequest>
+>;
+export type _Login = Assert<MutuallyAssignable<z.infer<typeof loginRequestSchema>, LoginRequest>>;
+export type _Upgrade = Assert<
+  MutuallyAssignable<z.infer<typeof upgradeRequestSchema>, UpgradeRequest>
+>;
+export type _Refresh = Assert<
+  MutuallyAssignable<z.infer<typeof refreshRequestSchema>, RefreshRequest>
+>;
+export type _Logout = Assert<
+  MutuallyAssignable<z.infer<typeof logoutRequestSchema>, LogoutRequest>
+>;
+export type _ChangePassword = Assert<
+  MutuallyAssignable<z.infer<typeof changePasswordRequestSchema>, ChangePasswordRequest>
 >;
 
 const TABLE_ID = '65a1b2c3d4e5f60718293a4b';
