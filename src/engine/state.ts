@@ -141,8 +141,14 @@ export interface GameState {
   kanCount: number;
   /** Index === seat. Used for the suukaikan exemption when all four kans are one player's. */
   kansBySeat: [number, number, number, number];
-  /** A minkan or shouminkan dora waiting for the kan-caller's discard. */
-  pendingKanDora: boolean;
+  /**
+   * Minkan / shouminkan dora indicators owed but not yet flipped.
+   *
+   * A count rather than a flag: a player may declare a second kan off their replacement tile
+   * before discarding, and both kans owe a dora. The debt is settled at the caller's next action —
+   * their discard, or the next kan if they declare one first.
+   */
+  pendingKanDora: number;
   lastDrawWasRinshan: boolean;
   /** Increments on every draw; `RiichiState.declaredOnTurn` refers to it. */
   turnCounter: number;
@@ -213,7 +219,7 @@ export function createGameState(seed: string, config: RuleConfig = STANDARD_RULE
     firstGoAroundIntact: true,
     kanCount: 0,
     kansBySeat: [0, 0, 0, 0],
-    pendingKanDora: false,
+    pendingKanDora: 0,
     lastDrawWasRinshan: false,
     turnCounter: 0,
     riichiDeclarations: 0,
@@ -221,9 +227,14 @@ export function createGameState(seed: string, config: RuleConfig = STANDARD_RULE
   };
 }
 
-/** Reset the hand-scoped fields and deal. Game-scoped fields are left alone. */
-export function dealHand(state: GameState): void {
-  state.wall = buildWall(state.seed, state.handIndex);
+/**
+ * Reset the hand-scoped fields and deal. Game-scoped fields are left alone.
+ *
+ * `wall` overrides the seeded wall. Only the conformance replay passes it: an imported Tenhou log
+ * fixes which physical tile went where, and that arrangement cannot be reached from any seed.
+ */
+export function dealHand(state: GameState, wall?: Wall): void {
+  state.wall = wall ?? buildWall(state.seed, state.handIndex);
   const dealt = dealToSeats(state.wall, state.dealerSeat);
   state.hands = [newPlayerHand(), newPlayerHand(), newPlayerHand(), newPlayerHand()];
   for (const seat of SEATS) {
@@ -236,7 +247,7 @@ export function dealHand(state: GameState): void {
   state.firstGoAroundIntact = true;
   state.kanCount = 0;
   state.kansBySeat = [0, 0, 0, 0];
-  state.pendingKanDora = false;
+  state.pendingKanDora = 0;
   state.lastDrawWasRinshan = false;
   state.turnCounter = 0;
   state.riichiDeclarations = 0;

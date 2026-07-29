@@ -168,6 +168,18 @@ describe('riichi', () => {
     expect(riichiDiscards(state, 1)).toEqual([]);
   });
 
+  it('is offered to a hand that is already a winning hand', () => {
+    // 345m 567p 234s 789s 99s completes on the drawn 9s, and declining that win to declare riichi
+    // is legal and sometimes correct — §6 asks only that the hand be tenpai *after* the discard.
+    // A shanten check demanding exactly 0 refused these outright, since a complete hand is −1.
+    const state = stackedGameFrom({ hands: ['345m567p234s789s9s'], draws: '9s' });
+    applyAction(state, DEALER, { type: 'draw' });
+
+    expect(actionTypes(state, DEALER)).toContain('tsumo');
+    // Throwing the 2s keeps a 2s/5s ryanmen, so it is a legal declaration.
+    expect(riichiDiscards(state, DEALER).map(tileIdToStr)).toContain('2s');
+  });
+
   it('holds the stick back until the declaring discard survives', () => {
     // Seat 1 can pon the 9s, so the window stays open and the riichi is not yet accepted.
     const state = stackedGameFrom({ hands: [TENPAI, '99s19m19p1234567z'], draws: '9s' });
@@ -262,6 +274,21 @@ describe('furiten', () => {
     state.hands[DEALER].isTemporaryFuriten = true;
     applyAction(state, DEALER, { type: 'draw' });
     expect(state.hands[DEALER].isTemporaryFuriten).toBe(false);
+  });
+
+  it('is cleared by the discard after a call, for a seat that never draws', () => {
+    // A caller takes their turn without drawing, so the draw is a boundary they never reach.
+    // Their own discard has to be the one that lifts it, or passing on a single winning tile
+    // leaves a seat that then calls anything furiten for the rest of the hand — which is what the
+    // conformance corpus caught: a legal ron Tenhou allowed and the engine would not offer.
+    const state = windowOn('3m', ['334m9m19p19s12345z']);
+    state.hands[1].isTemporaryFuriten = true;
+
+    applyAction(state, 1, find(legalActions(state, 1), 'pon')!);
+    expect(state.hands[1].isTemporaryFuriten).toBe(true);
+
+    applyAction(state, 1, { type: 'auto-discard' });
+    expect(state.hands[1].isTemporaryFuriten).toBe(false);
   });
 
   it('lasts the rest of the hand once a riichi hand is furiten', () => {

@@ -138,10 +138,10 @@ describe('sekinin barai', () => {
     expect(transfers).toEqual([-32000, 0, 32000, 0]);
   });
 
-  it('applies to a daiminkan rinshan tsumo', () => {
+  it('makes a liable player pay the whole hand on tsumo', () => {
     const result = tsumo();
     const { transfers } = settle([
-      { seat: 1, from: 1, result, liability: { seat: 3, reason: 'daiminkan_rinshan' } },
+      { seat: 1, from: 1, result, liability: { seat: 3, reason: 'daisangen' } },
     ]);
     expect(transfers).toEqual([0, 2700, 0, -2700]);
   });

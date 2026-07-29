@@ -40,6 +40,7 @@ import type { Liability, ScoreResult, WinnerEntry } from './score/score.js';
 import { assertInvariants, dealHand, handOf, nextSeat, wallRemaining } from './state.js';
 import type { AgariWinner, EngineAction, GameState, PlayerHand } from './state.js';
 import { doraIndicators, drawRinshan, drawTile, revealDora, uraIndicators } from './wall.js';
+import type { Wall } from './wall.js';
 
 /** Points transferred at an exhaustive draw between tenpai and noten players. */
 const NOTEN_POOL = 3000;
@@ -60,9 +61,13 @@ function checkInvariants(state: GameState): void {
 // Hand setup
 // ---------------------------------------------------------------------------
 
-/** Deal the next hand and open it. Emits `hand-start`. */
-export function startHand(state: GameState): GameEvent[] {
-  dealHand(state);
+/**
+ * Deal the next hand and open it. Emits `hand-start`.
+ *
+ * `wall` is for the conformance replay only — see {@link dealHand}.
+ */
+export function startHand(state: GameState, wall?: Wall): GameEvent[] {
+  dealHand(state, wall);
   state.phase = 'awaiting-draw';
   checkInvariants(state);
   return [
@@ -243,23 +248,43 @@ function doDiscard(
   // Ippatsu survives exactly one go-around: it dies when its declarer discards again.
   if (hand.riichi !== null && !declaringRiichi) hand.riichi.ippatsuLive = false;
 
+  // The go-around this seat let a winning tile pass in is now over, so temporary furiten lifts.
+  // A draw clears it too, and normally gets there first — but a seat that *called* never draws,
+  // and used to stay furiten for the rest of the hand. Their own discard is the boundary that
+  // covers both paths, since a call is always followed by one.
+  hand.isTemporaryFuriten = false;
+
   refreshFuriten(state, seat);
 
   const events: GameEvent[] = [
     { t: 'discard', seat, tile: tileIdToStr(tile), tsumogiri, riichi: declaringRiichi },
   ];
 
-  // A minkan or shouminkan dora is flipped once the kan caller has discarded.
-  if (state.pendingKanDora) {
-    state.pendingKanDora = false;
-    const indicator = revealDora(state.wall);
-    events.push({ t: 'dora-revealed', indicator: tileIdToStr(indicator) });
-  }
+  // A minkan or shouminkan dora is flipped once the kan caller has discarded — before the call
+  // window opens, so a ron on this very discard counts it.
+  events.push(...flushKanDora(state));
 
   const eligible = openCallWindow(state, seat, tile, declaringRiichi);
   if (eligible.length > 0) return events;
 
   return [...events, ...closeCallWindow(state)];
+}
+
+/**
+ * Flip every kan dora still owed.
+ *
+ * An open kan's indicator waits for its caller's next *action*, which is normally the discard that
+ * follows the replacement draw — but a player may kan again off that replacement tile instead, and
+ * then the first kan's indicator is flipped at the second declaration. Both are owed and both are
+ * paid; treating the debt as a flag silently dropped one of them.
+ */
+function flushKanDora(state: GameState): GameEvent[] {
+  const events: GameEvent[] = [];
+  while (state.pendingKanDora > 0) {
+    state.pendingKanDora--;
+    events.push({ t: 'dora-revealed', indicator: tileIdToStr(revealDora(state.wall)) });
+  }
+  return events;
 }
 
 function removeTile(hand: PlayerHand, tile: TileId): void {
@@ -450,6 +475,23 @@ function acceptRiichi(state: GameState, seat: Seat): GameEvent[] {
 // Calls
 // ---------------------------------------------------------------------------
 
+/**
+ * Any call kills every live ippatsu and ends the untouched first go-around.
+ *
+ * "Any" includes a kan declared out of the caller's own hand, and includes the caller's own riichi
+ * — `docs/01-ruleset.md` §6. The engine used to exempt ankan and shouminkan, which quietly paid an
+ * extra han on every riichi hand that kanned inside its ippatsu turn; the conformance corpus found
+ * it. A *robbed* shouminkan is the one exception, and it is handled by calling this only once the
+ * kan has survived its chankan window: a kan that was robbed never happened.
+ */
+function callInterrupts(state: GameState): void {
+  state.firstGoAroundIntact = false;
+  for (const seat of SEATS) {
+    const hand = handOf(state, seat);
+    if (hand.riichi !== null) hand.riichi.ippatsuLive = false;
+  }
+}
+
 function applyCall(
   state: GameState,
   seat: Seat,
@@ -461,12 +503,7 @@ function applyCall(
   const discarder = handOf(state, from);
   discarder.discards[discarder.discards.length - 1]!.calledBy = seat;
 
-  // Any call kills every live ippatsu and ends the untouched first go-around.
-  state.firstGoAroundIntact = false;
-  for (const other of SEATS) {
-    const otherHand = handOf(state, other);
-    if (otherHand.riichi !== null) otherHand.riichi.ippatsuLive = false;
-  }
+  callInterrupts(state);
 
   let meld: Meld;
   if (action.type === 'chi' || action.type === 'pon') {
@@ -502,7 +539,7 @@ function applyCall(
     state.kansBySeat[seat]++;
     if (state.kanCount > 4) return [...events, ...endHandByDraw(state, 'suukaikan')];
     // The kan dora waits for this player's discard; the replacement tile comes first.
-    state.pendingKanDora = state.config.kanDora;
+    if (state.config.kanDora) state.pendingKanDora++;
     return [...events, ...drawReplacement(state, seat)];
   }
 
@@ -525,12 +562,16 @@ function doAnkan(state: GameState, seat: Seat, kind: TileKind): GameEvent[] {
   hand.drawn = null;
   state.kanCount++;
   state.kansBySeat[seat]++;
+  // An ankan is not robbable under this ruleset, so it stands the moment it is declared.
+  callInterrupts(state);
   refreshFuriten(state, seat);
 
   const events: GameEvent[] = [{ t: 'call', seat, meld: meldToWire(meld), from: seat }];
   if (state.kanCount > 4) return [...events, ...endHandByDraw(state, 'suukaikan')];
 
-  // An ankan flips its dora immediately, before the replacement draw.
+  // Declaring settles anything an earlier open kan still owed, then this ankan flips its own
+  // dora immediately, before the replacement draw.
+  events.push(...flushKanDora(state));
   if (state.config.kanDora) {
     const indicator = revealDora(state.wall);
     events.push({ t: 'dora-revealed', indicator: tileIdToStr(indicator) });
@@ -562,6 +603,10 @@ function doShouminkan(state: GameState, seat: Seat, tile: TileId): GameEvent[] {
     { t: 'call', seat, meld: meldToWire(hand.melds[meldIndex]), from: pon.from ?? seat },
   ];
   if (state.kanCount > 4) return [...events, ...endHandByDraw(state, 'suukaikan')];
+
+  // Declaring settles what an earlier open kan owed — this one's own indicator waits for the
+  // chankan window, since a robbed kan flips nothing.
+  events.push(...flushKanDora(state));
 
   // A shouminkan is robbable. Open a chankan window before anything else happens.
   state.phase = 'awaiting-chankan';
@@ -596,7 +641,10 @@ function closeChankanWindow(state: GameState): GameEvent[] {
 
   // A robbable tile that nobody robbed leaves the same furiten trail an ordinary discard would.
   markTemporaryFuriten(state, seat, tile);
-  state.pendingKanDora = state.config.kanDora;
+  // The kan stands only now that the window has closed without a robbery, so this is where it
+  // interrupts — a robbed kan is undone and never cancelled anyone's ippatsu.
+  callInterrupts(state);
+  if (state.config.kanDora) state.pendingKanDora++;
   return drawReplacement(state, seat);
 }
 
@@ -623,21 +671,15 @@ interface WinClaim {
  * Who, if anyone, is liable for a hand under sekinin barai.
  *
  * The rule is about *calls*: liability attaches to the player whose discard handed over the third
- * dragon or the fourth wind. A hand that assembled them concealed carries none. Separately, a
- * daiminkan followed by a rinshan tsumo makes the discarder of the kanned tile pay the whole hand.
+ * dragon or the fourth wind. A hand that assembled them concealed carries none.
+ *
+ * There is deliberately **no** daiminkan-rinshan liability. Paper rulesets have one — the discarder
+ * of a kanned tile pays the whole hand if the kan's replacement tile wins — and the engine used to
+ * implement it, but the conformance corpus settles it: Tenhou splits those payments normally, and
+ * `docs/01-ruleset.md` follows Tenhou wherever the two differ.
  */
-function liabilityFor(
-  state: GameState,
-  claim: WinClaim,
-  hand: PlayerHand,
-  result: ScoreResult,
-): Liability | null {
+function liabilityFor(state: GameState, hand: PlayerHand, result: ScoreResult): Liability | null {
   if (!state.config.sekininBarai) return null;
-
-  if (claim.isTsumo && state.lastDrawWasRinshan) {
-    const lastKan = [...hand.melds].reverse().find((meld) => meld.type === 'daiminkan');
-    if (lastKan?.from != null) return { seat: lastKan.from, reason: 'daiminkan_rinshan' };
-  }
 
   const openTripletFrom = (predicate: (kind: TileKind) => boolean, need: number): Seat | null => {
     const melds = hand.melds.filter(
@@ -669,7 +711,7 @@ function resolveAgari(state: GameState, claims: readonly WinClaim[]): GameEvent[
       isChankan: claim.isChankan,
     });
     if (result === null) throw new IllegalActionError(`Seat ${String(claim.seat)} cannot win`);
-    const liability = liabilityFor(state, claim, handOf(state, claim.seat), result);
+    const liability = liabilityFor(state, handOf(state, claim.seat), result);
     winners.push({
       seat: claim.seat,
       from: claim.from,
@@ -815,7 +857,10 @@ function finishHand(state: GameState): GameEvent[] {
   const dealerKeeps = dealerRepeats(state, outcome);
   const abortive = outcome.kind === 'ryuukyoku' && outcome.reason !== 'exhaustive';
 
-  if (dealerKeeps || abortive) state.honba++;
+  // Honba counts hands that did not settle, so a *draw* always adds one — including an exhaustive
+  // draw the dealer was noten for, where the deal rotates and the counter still goes up
+  // (`docs/01-ruleset.md` §7). Only a non-dealer win clears it.
+  if (dealerKeeps || outcome.kind === 'ryuukyoku') state.honba++;
   else state.honba = 0;
 
   const events: GameEvent[] = [];
@@ -901,6 +946,12 @@ function gameShouldEnd(
  *
  * Ties in raw score break by seat order from the starting dealer, so there are never two seconds.
  * Leftover riichi sticks go to first place.
+ *
+ * The oka is the gap between the 25 000 everyone starts with and the 30 000 they are scored
+ * against: four times 5 000, awarded to first place. Subtracting the return points is only half of
+ * it — without the matching award the four net scores sum to −20 instead of 0, and a rating
+ * pipeline fed those numbers would leak a fifth of a game's stake per game
+ * (`docs/01-ruleset.md` §4).
  */
 export function finalPlacements(state: GameState): Placement[] {
   const scores = [...state.scores];
@@ -910,10 +961,12 @@ export function finalPlacements(state: GameState): Placement[] {
   const winner = order[0]!;
   scores[winner]! += leftover;
 
+  const oka = (4 * (state.config.returnPoints - state.config.startingPoints)) / 1000;
+
   return order.map((seat, index) => {
     const raw = scores[seat]!;
     const uma = state.config.uma[index] ?? 0;
-    const net = (raw - state.config.returnPoints) / 1000 + uma;
+    const net = (raw - state.config.returnPoints) / 1000 + uma + (index === 0 ? oka : 0);
     return {
       seat,
       place: (index + 1) as 1 | 2 | 3 | 4,

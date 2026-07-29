@@ -110,6 +110,22 @@ function candidateScore(
 }
 
 /**
+ * Which of two readings of the same hand is the one to report.
+ *
+ * Payout first — that is the only thing a player actually receives, and it is why the choice is
+ * not made on han (`2 han 110 fu` beats `3 han 30 fu`). Han and then fu break the tie, and above a
+ * limit that tie is the common case: once both readings cap at mangan the payouts are equal by
+ * construction, and the hand should still be *displayed* as the best reading of itself. Tenhou
+ * shows the higher fu there, and the conformance corpus is unambiguous about it — four hands in
+ * 12 000 differ on nothing else.
+ */
+function isBetter(candidate: ScoreResult, best: ScoreResult): boolean {
+  if (candidate.points !== best.points) return candidate.points > best.points;
+  if (candidate.han !== best.han) return candidate.han > best.han;
+  return candidate.fu > best.fu;
+}
+
+/**
  * Score a winning hand, or `null` if it is not one.
  *
  * `null` covers both "the shape does not complete" and "the shape completes but has no yaku". The
@@ -143,13 +159,7 @@ export function scoreWin(
       };
       const scored = candidateScore(ctx, rules, reading, allTiles, input);
       if (scored === null) continue;
-      if (
-        best === null ||
-        scored.points > best.points ||
-        (scored.points === best.points && scored.han > best.han)
-      ) {
-        best = scored;
-      }
+      if (best === null || isBetter(scored, best)) best = scored;
     }
   }
   return best;
@@ -174,8 +184,8 @@ export { isPinfu };
 /** Who, if anyone, is liable for a winner's hand under sekinin barai. */
 export interface Liability {
   seat: Seat;
-  /** A daiminkan rinshan tsumo makes the discarder pay the whole hand even on tsumo. */
-  reason: 'daisangen' | 'daisuushii' | 'daiminkan_rinshan';
+  /** The call that handed over the third dragon or the fourth wind. */
+  reason: 'daisangen' | 'daisuushii';
 }
 
 export interface WinnerEntry {

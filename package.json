@@ -24,6 +24,8 @@
     "smoke": "node scripts/smoke.mjs",
     "emit:contracts": "tsx scripts/emit-contracts.ts",
     "check:contracts": "tsx scripts/emit-contracts.ts --check",
+    "corpus:fetch": "tsx scripts/fetch-corpus.ts",
+    "corpus:gate": "tsx scripts/conformance-gate.ts",
     "clean": "node -e \"fs.rmSync('dist',{recursive:true,force:true});fs.rmSync('coverage',{recursive:true,force:true})\""
   },
   "dependencies": {

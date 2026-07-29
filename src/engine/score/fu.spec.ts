@@ -112,9 +112,13 @@ describe('fu of a whole hand', () => {
     expect(scoreOk('234m567m234p56p22z +7p', { ...riichi, seatWind: 1 }).fu).toBe(40);
   });
 
-  it('gives a double wind pair 2, not 4', () => {
-    // 20 + 10 + 8 terminal triplet + 2 = 40. At +4 it would round to 50.
-    expect(scoreOk('111m234m567m56p11z +7p', { ...riichi, seatWind: 0, roundWind: 0 }).fu).toBe(40);
+  it('gives a double wind pair 4, not 2', () => {
+    // The same East pair, worth 2 as a plain round wind and 4 when it is the seat wind as well.
+    // 20 + 10 + 8 terminal triplet + 2 = 40; at +4 it is 42 → 50. Confirmed against the corpus,
+    // which has a South-4 hand Tenhou scores 40 fu that is unreachable at +2 (`test/corpus/`).
+    const east = '111m234m567m56p11z +7p';
+    expect(scoreOk(east, { ...riichi, seatWind: 1, roundWind: 0 }).fu).toBe(40);
+    expect(scoreOk(east, { ...riichi, seatWind: 0, roundWind: 0 }).fu).toBe(50);
   });
 
   it('adds 2 for a kanchan and a penchan', () => {

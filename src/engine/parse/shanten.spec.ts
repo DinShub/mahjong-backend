@@ -31,6 +31,13 @@ import { isComplete, waits } from './waits.js';
  */
 const ALPHABET = [0, 1, 2, 3, 4, 5, 6, 7, 8, 27, 28];
 
+/**
+ * The brute-force comparisons run 400 hands through an intentionally naive reference, which lands
+ * near 4.5 s under `--coverage` — close enough to vitest's 5 s default to fail intermittently in
+ * CI. The work is bounded and deterministic, so the right answer is headroom, not fewer hands.
+ */
+const BRUTE_FORCE_TIMEOUT_MS = 30_000;
+
 function completeHandsOver(alphabet: readonly number[]): TileCounts[] {
   const setKinds: number[][] = [];
   for (const kind of alphabet) setKinds.push([kind, kind, kind]);
@@ -133,27 +140,35 @@ describe('standard shanten', () => {
     expect(standardShanten(handCounts('147m258p369s1234z'))).toBe(8);
   });
 
-  it('matches the brute-force reference on random 13-tile hands', () => {
-    const rng = prng('shanten-13');
-    for (let n = 0; n < 400; n++) {
-      const hand = randomHand(rng, 13);
-      expect({ n, value: standardShanten(hand) }).toEqual({
-        n,
-        value: referenceStandardShanten(hand),
-      });
-    }
-  });
+  it(
+    'matches the brute-force reference on random 13-tile hands',
+    () => {
+      const rng = prng('shanten-13');
+      for (let n = 0; n < 400; n++) {
+        const hand = randomHand(rng, 13);
+        expect({ n, value: standardShanten(hand) }).toEqual({
+          n,
+          value: referenceStandardShanten(hand),
+        });
+      }
+    },
+    BRUTE_FORCE_TIMEOUT_MS,
+  );
 
-  it('matches the brute-force reference on random 14-tile hands', () => {
-    const rng = prng('shanten-14');
-    for (let n = 0; n < 400; n++) {
-      const hand = randomHand(rng, 14);
-      expect({ n, value: standardShanten(hand) }).toEqual({
-        n,
-        value: referenceStandardShanten(hand),
-      });
-    }
-  });
+  it(
+    'matches the brute-force reference on random 14-tile hands',
+    () => {
+      const rng = prng('shanten-14');
+      for (let n = 0; n < 400; n++) {
+        const hand = randomHand(rng, 14);
+        expect({ n, value: standardShanten(hand) }).toEqual({
+          n,
+          value: referenceStandardShanten(hand),
+        });
+      }
+    },
+    BRUTE_FORCE_TIMEOUT_MS,
+  );
 });
 
 describe('chiitoitsu shanten', () => {
@@ -206,20 +221,24 @@ describe('shanten properties', () => {
     }
   });
 
-  it('changes by at most 1 when a tile is added', () => {
-    const rng = prng('shanten-delta');
-    for (let n = 0; n < 200; n++) {
-      const hand = randomHand(rng, 13);
-      const before = shanten(hand, 0);
-      for (const kind of ALPHABET) {
-        if (hand[kind]! >= 4) continue;
-        hand[kind]!++;
-        const after = shanten(hand, 0);
-        hand[kind]!--;
-        expect({ kind, ok: Math.abs(after - before) <= 1 }).toEqual({ kind, ok: true });
+  it(
+    'changes by at most 1 when a tile is added',
+    () => {
+      const rng = prng('shanten-delta');
+      for (let n = 0; n < 200; n++) {
+        const hand = randomHand(rng, 13);
+        const before = shanten(hand, 0);
+        for (const kind of ALPHABET) {
+          if (hand[kind]! >= 4) continue;
+          hand[kind]!++;
+          const after = shanten(hand, 0);
+          hand[kind]!--;
+          expect({ kind, ok: Math.abs(after - before) <= 1 }).toEqual({ kind, ok: true });
+        }
       }
-    }
-  });
+    },
+    BRUTE_FORCE_TIMEOUT_MS,
+  );
 
   it('agrees with isComplete at −1', () => {
     const rng = prng('shanten-complete');

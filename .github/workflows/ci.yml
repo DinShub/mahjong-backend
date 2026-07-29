@@ -4,6 +4,11 @@ on:
   push:
     branches: [main]
   pull_request:
+  # The conformance gate needs a corpus downloaded from tenhou.net, which is far too slow and far
+  # too rude to do on every push. It runs nightly instead; PRs get the committed sample.
+  schedule:
+    - cron: '0 3 * * *'
+  workflow_dispatch:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -62,3 +67,37 @@ jobs:
           name: coverage
           path: coverage/
           retention-days: 7
+
+  # The M1 acceptance criterion: replay real Tenhou logs and require zero divergence over 10 000
+  # hands (tasks/backlog.md). It is a separate job because it downloads a corpus, which must not
+  # happen on every PR — the committed sample in test/corpus/sample/ covers those.
+  conformance:
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci
+
+      # Keyed by day so a re-run on the same date is free, and a stale cache still restores and
+      # gets topped up rather than re-downloaded. tenhou.net only keeps a rolling window of logs,
+      # so the cache is also what lets the corpus grow past what any single day can supply.
+      - name: Restore corpus
+        uses: actions/cache@v4
+        with:
+          path: test/corpus/cache
+          key: tenhou-corpus-${{ github.run_id }}
+          restore-keys: tenhou-corpus-
+
+      - name: Fetch corpus
+        run: npm run corpus:fetch
+
+      - name: Conformance gate
+        run: npm run corpus:gate

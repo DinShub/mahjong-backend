@@ -8,6 +8,10 @@ coverage/
 .env.*
 !.env.example
 
+# The downloaded Tenhou corpus: thousands of files, reproducible with `npm run corpus:fetch`.
+# test/corpus/sample/ is committed so a PR run has something to replay offline.
+test/corpus/cache/
+
 # Editor / OS noise
 .DS_Store
 Thumbs.db

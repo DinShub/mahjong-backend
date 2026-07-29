@@ -8,7 +8,7 @@
  * menzen ron bonus        +10
  * tsumo bonus              +2   (any hand except pinfu)
  * sets                    per the table below
- * value pair               +2
+ * value pair               +2   (+4 when one wind is both the seat wind and the round wind)
  * kanchan / penchan / tanki wait  +2
  * ```
  *
@@ -28,7 +28,7 @@ import { isYaochuuKind } from '@contracts/tiles.js';
 import type { Block } from '../parse/decompose.js';
 import { blockIsConcealed } from './context.js';
 import type { Reading, WinContext } from './context.js';
-import { isValuePairKind } from './yaku.js';
+import { valuePairFu } from './yaku.js';
 
 export const CHIITOI_FU = 25;
 export const BASE_FU = 20;
@@ -108,10 +108,11 @@ export function fuBreakdown(input: FuInput): FuBreakdown {
   for (let i = 0; i < blocks.length; i++) {
     const block = blocks[i]!;
     if (block.type === 'pair') {
-      if (isValuePairKind(block.kind, ctx)) {
-        // A double wind pair (seat === round) is +2, not +4 — Tenhou's reading of the rule.
-        raw += 2;
-        parts.push({ label: 'value pair', fu: 2 });
+      // A double wind pair — one tile that is both the seat wind and the round wind — is worth 4.
+      const pairFu = valuePairFu(block.kind, ctx);
+      if (pairFu > 0) {
+        raw += pairFu;
+        parts.push({ label: pairFu === 4 ? 'double wind pair' : 'value pair', fu: pairFu });
       }
       continue;
     }

@@ -168,10 +168,24 @@ export function isPinfu(input: YakuInput): boolean {
   return !isValuePairKind(pair.kind, ctx);
 }
 
-/** A pair that earns 2 fu: any dragon, the seat wind, or the round wind. */
+/** A pair worth fu, and therefore one that rules pinfu out: a dragon, the seat wind, the round wind. */
 export function isValuePairKind(kind: TileKind, ctx: WinContext): boolean {
-  if (DRAGON_KINDS.includes(kind)) return true;
-  return kind === windKindFor(ctx.seatWind) || kind === windKindFor(ctx.roundWind);
+  return valuePairFu(kind, ctx) > 0;
+}
+
+/**
+ * Fu for the pair: 2 for a dragon or for a wind matching one of the player's, and **4** when one
+ * wind matches both — South in South 2 for the South seat.
+ *
+ * The double-wind pair is a genuine rule fork; the conformance corpus settles it. Tenhou pays 4
+ * (`docs/01-ruleset.md` §11), which is what the replay in `test/corpus/` measured against real
+ * games — a South-4 hand there scores 40 fu, and only the 4-fu reading reaches it.
+ */
+export function valuePairFu(kind: TileKind, ctx: WinContext): number {
+  if (DRAGON_KINDS.includes(kind)) return 2;
+  const matches =
+    Number(kind === windKindFor(ctx.seatWind)) + Number(kind === windKindFor(ctx.roundWind));
+  return matches * 2;
 }
 
 function isTanyao(input: YakuInput): boolean {

@@ -62,6 +62,26 @@ describe('kan dora timing', () => {
     expect(state.wall.doraRevealed).toBe(2);
     expect(events.map((event) => event.t)).toContain('dora-revealed');
   });
+
+  it('pays both indicators when a second kan comes before the discard', () => {
+    // A daiminkan's dora waits for the caller's discard — but the caller may kan again off the
+    // replacement tile first, and then both are owed. Found by the conformance corpus, where the
+    // debt was a boolean and the first kan's indicator was silently dropped.
+    const state = stackedGameFrom({
+      hands: [undefined, '333m111p123s456s7z'],
+      draws: '3m',
+      rinshan: '1p',
+    });
+    applyAction(state, DEALER, { type: 'draw' });
+    applyAction(state, DEALER, { type: 'auto-discard' });
+
+    applyAction(state, 1, find(legalActions(state, 1), 'daiminkan')!);
+    expect(state.wall.doraRevealed).toBe(1);
+
+    // The replacement tile was the fourth 1p, so seat 1 kans again without discarding.
+    applyAction(state, 1, find(legalActions(state, 1), 'ankan')!);
+    expect(state.wall.doraRevealed).toBe(3);
+  });
 });
 
 describe('chankan', () => {
@@ -325,7 +345,8 @@ describe('the exhaustive draw', () => {
 
     const passed = drawTo([NOTEN[0], TENPAI[0], NOTEN[1], NOTEN[2]]);
     expect(passed.dealerSeat).toBe(1);
-    expect(passed.honba).toBe(0);
+    // The deal moves on, but a draw still counts a honba — only a non-dealer *win* clears it.
+    expect(passed.honba).toBe(1);
   });
 });
 
@@ -400,6 +421,23 @@ describe('ippatsu', () => {
     applyAction(state, 2, find(legalActions(state, 2), 'pon')!);
 
     expect(state.hands[DEALER].riichi).not.toBeNull();
+    expect(state.hands[DEALER].riichi?.ippatsuLive).toBe(false);
+  });
+
+  it('is cancelled by a kan out of a hand, not just by a call on a discard', () => {
+    // "Any call" includes an ankan, which the engine used to exempt — quietly paying an extra han
+    // on every riichi hand that kanned inside its ippatsu turn. The conformance corpus found it.
+    const state = stackedGameFrom({
+      hands: ['234m567m234p567p2s', '1111z234p567p234s'],
+      draws: '9s 3z',
+    });
+    applyAction(state, DEALER, { type: 'draw' });
+    applyAction(state, DEALER, riichiDeclaration(state, DEALER));
+    passAll(state);
+    expect(state.hands[DEALER].riichi?.ippatsuLive).toBe(true);
+
+    applyAction(state, 1, { type: 'draw' });
+    applyAction(state, 1, find(legalActions(state, 1), 'ankan')!);
     expect(state.hands[DEALER].riichi?.ippatsuLive).toBe(false);
   });
 
@@ -497,7 +535,7 @@ describe('tsumo', () => {
 });
 
 describe('sekinin barai', () => {
-  it('makes the discarder pay the whole hand after a daiminkan rinshan tsumo', () => {
+  it('does not make the discarder liable for a daiminkan rinshan tsumo', () => {
     const state = stackedGameFrom({
       hands: [undefined, '333m234p567p234s9s'],
       draws: '3m',
@@ -513,12 +551,13 @@ describe('sekinin barai', () => {
       (event): event is Extract<GameEvent, { t: 'agari' }> => event.t === 'agari',
     )!;
     expect(agari.winners[0]?.yaku.map((y) => y.name)).toContain('rinshan_kaihou');
-    // Every point comes from the seat whose 3m was kanned, not one third from each.
-    const total = agari.winners[0]!.points;
-    expect(agari.scoreDeltas[DEALER]).toBe(-total);
-    expect(agari.scoreDeltas[1]).toBe(total);
-    expect(agari.scoreDeltas[2]).toBe(0);
-    expect(agari.scoreDeltas[3]).toBe(0);
+    // Paid as an ordinary tsumo. Paper rulesets bill the seat whose 3m was kanned for the whole
+    // hand; Tenhou does not, and the conformance corpus in `test/corpus/` is what settled it.
+    expect(agari.scoreDeltas[1]).toBe(agari.winners[0]!.points);
+    expect(agari.scoreDeltas[2]).toBeLessThan(0);
+    expect(agari.scoreDeltas[3]).toBeLessThan(0);
+    // The dealer pays double, so their share is the largest of the three.
+    expect(agari.scoreDeltas[DEALER]).toBeLessThan(agari.scoreDeltas[2]!);
   });
 });
 
@@ -652,10 +691,11 @@ describe('final placements', () => {
   it('applies oka and uma', () => {
     const places = placementsFor([40_000, 30_000, 20_000, 10_000]);
     expect(places.map((p) => p.seat)).toEqual([0, 1, 2, 3]);
-    expect(places.map((p) => p.netScore)).toEqual([25, 5, -15, -35]);
-    // Oka and uma are zero-sum against the 30 000 return points only after the 20 000 the
-    // starting stake leaves on the table has gone to first place.
-    expect(places.reduce((sum, p) => sum + p.netScore, 0)).toBe(-20);
+    // First place takes the 20 000 the starting stake leaves on the table: 10 + 15 + 20.
+    expect(places.map((p) => p.netScore)).toEqual([45, 5, -15, -35]);
+    // Net scores must sum to zero. Subtracting the return points without awarding the oka leaves
+    // a −20 hole that the M5 rating pipeline would treat as a real loss every single game.
+    expect(places.reduce((sum, p) => sum + p.netScore, 0)).toBe(0);
   });
 
   it('breaks ties by seat order from the starting dealer', () => {

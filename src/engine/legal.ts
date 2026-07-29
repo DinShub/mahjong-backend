@@ -164,9 +164,12 @@ export function legalDiscards(state: GameState, seat: Seat): TileId[] {
 export function riichiDiscards(state: GameState, seat: Seat): TileId[] {
   const hand = handOf(state, seat);
   if (!canDeclareRiichiAtAll(state, seat)) return [];
-  // A 14-tile hand can only riichi from shanten 0. One search settles it; without this guard the
-  // loop below runs a full tenpai check per tile on every turn of every hand.
-  if (shanten(concealedCounts(hand), hand.melds.length) !== 0) return [];
+  // A 14-tile hand can riichi only if some discard leaves it tenpai, which needs shanten 0 — or
+  // **below**: a hand that is already complete has shanten −1, and declining the win to declare
+  // riichi instead is legal and sometimes correct (`docs/01-ruleset.md` §6 asks only that the hand
+  // be tenpai *after* the discard). One search settles it; without this guard the loop below runs a
+  // full tenpai check per tile on every turn of every hand.
+  if (shanten(concealedCounts(hand), hand.melds.length) > 0) return [];
 
   const out: TileId[] = [];
   for (const tile of legalDiscards(state, seat)) {
