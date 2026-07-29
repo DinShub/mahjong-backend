@@ -101,3 +101,30 @@ jobs:
 
       - name: Conformance gate
         run: npm run corpus:gate
+
+  # M2's soak (tasks/backlog.md): four bots play until something breaks. Nightly rather than
+  # per-PR because it is minutes of CPU, and separate from `verify` so a soak failure names itself
+  # instead of hiding inside the unit suite. Every failure prints the seed that reproduces it.
+  #
+  # The overnight 100 000-hanchan run is a manual `workflow_dispatch` with a larger `--games`;
+  # what runs on the schedule is the largest number that fits comfortably in the timeout.
+  soak:
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci
+
+      # A different seed prefix each night, so the soak keeps exploring instead of replaying the
+      # same games until someone changes the constant. 1 200 hanchans is roughly 13 000 hands and
+      # about a third of the timeout on a runner core — room for a slow day, not for a hang.
+      - name: Soak
+        run: npm run bots:soak -- --games 1200 --seed ci-${{ github.run_id }} --quiet

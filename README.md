@@ -36,6 +36,9 @@ curl -i localhost:3000/health/ready # 200 when Mongo answers, 503 while it does 
 | `npm run smoke`                        | boots the **built** output and asserts health + a real socket handshake |
 | `npm run emit:contracts`               | regenerate `dist-contracts/`                                            |
 | `npm run check:contracts`              | fail if `dist-contracts/` is stale                                      |
+| `npm run corpus:fetch`                 | download Tenhou logs into `test/corpus/cache/` (gitignored)             |
+| `npm run corpus:gate`                  | the M1 gate: replay 10 000 real hands, require zero divergence          |
+| `npm run bots:soak`                    | four bots play N hanchans with every assertion on                       |
 
 ## Layout
 
@@ -44,7 +47,11 @@ src/
 ├── contracts/   FE/BE contract — the source of truth for everything on the wire
 ├── engine/      pure game engine                                      [M1]
 ├── infra/       config (zod-validated env), logging (pino), mongo
-└── modules/     health, game (socket gateway); auth/tables/…          [M3]
+└── modules/
+    ├── bots/    seat agents + policy registry + baseline_v1           [M2]
+    ├── game/    socket gateway (handshake only so far)
+    ├── health/
+    └──          auth/tables/matchmaking/…                             [M3]
 ```
 
 ### `contracts/` is special
@@ -63,9 +70,10 @@ repos detect drift by comparing `manifest.json`'s `contractsHash`. Editing `src/
 re-emitting fails CI.
 
 Actions and events in `contracts/` are the **wire** form: tiles are `TileStr` (`"5m"`, `"0p"`). The
-engine works in `TileId` (`0…135`) and will define its own action type in M1; the gateway converts,
-because resolving `"5m"` to a specific copy needs the player's hand and so cannot live in a pure
-contract.
+engine works in `TileId` (`0…135`) and has its own `EngineAction`. Conversion lives in
+`src/engine/view.ts` (`promptOptions` / `resolveEngineAction`), not in `contracts/` and not in the
+gateway: resolving `"5m"` to a specific copy needs the player's hand, which makes it a rules
+question rather than a transport one.
 
 ## Deployment
 
@@ -80,11 +88,13 @@ any is missing or malformed, listing every problem at once.
 
 ## Testing
 
-| Level | Where                                                          |
-| ----- | -------------------------------------------------------------- |
-| Unit  | `src/**/*.spec.ts`                                             |
-| E2E   | `test/*.e2e.test.ts` — real Fastify app, real socket.io client |
-| Boot  | `npm run smoke` — the built artifact under real Node ESM       |
+| Level       | Where                                                                                           |
+| ----------- | ----------------------------------------------------------------------------------------------- |
+| Unit        | `src/**/*.spec.ts`                                                                              |
+| E2E         | `test/*.e2e.test.ts` — real Fastify app, real socket.io client                                  |
+| Boot        | `npm run smoke` — the built artifact under real Node ESM                                        |
+| Conformance | `test/corpus/` — real Tenhou logs replayed through the engine ([README](test/corpus/README.md)) |
+| Soak        | `test/bots/` — four bots play until something breaks ([README](test/bots/README.md))            |
 
-Coverage thresholds are enforced by vitest: 70% globally, 90% for `src/contracts/**`. The engine's
-own ≥95% gate arrives with M1.
+Coverage thresholds are enforced by vitest: 70% globally, 90% for `src/contracts/**`, and 95%
+lines/statements for `src/engine/**` — the engine is the project's correctness risk.

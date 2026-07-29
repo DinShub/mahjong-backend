@@ -48,7 +48,7 @@ export default defineConfig({
       provider: 'v8',
       reporter: ['text-summary', 'lcov'],
       include: ['src/**/*.ts'],
-      exclude: ['src/main.ts', 'src/**/index.ts', 'src/**/*.spec.ts', 'src/engine/testkit.ts'],
+      exclude: ['src/main.ts', 'src/**/index.ts', 'src/**/*.spec.ts', 'src/**/testkit.ts'],
       thresholds: {
         lines: 70,
         statements: 70,

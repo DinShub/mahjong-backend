@@ -26,6 +26,7 @@
     "check:contracts": "tsx scripts/emit-contracts.ts --check",
     "corpus:fetch": "tsx scripts/fetch-corpus.ts",
     "corpus:gate": "tsx scripts/conformance-gate.ts",
+    "bots:soak": "tsx scripts/soak.ts",
     "clean": "node -e \"fs.rmSync('dist',{recursive:true,force:true});fs.rmSync('coverage',{recursive:true,force:true})\""
   },
   "dependencies": {
