@@ -1,0 +1,41 @@
+{
+  "situation": "kyuushu_kyuuhai",
+  "note": "nine terminals and honours on the deal",
+  "seed": "probe-7",
+  "handIndex": 0,
+  "start": {
+    "round": 0,
+    "kyoku": 1,
+    "honba": 0,
+    "dealer": 0,
+    "riichiSticks": 0,
+    "scores": [
+      25000,
+      25000,
+      25000,
+      25000
+    ]
+  },
+  "actions": [
+    {"seat":0,"action":{"type":"draw"}},
+    {"seat":0,"action":{"type":"discard","tile":113}},
+    {"seat":1,"action":{"type":"draw"}},
+    {"seat":1,"action":{"type":"kyuushu"}}
+  ],
+  "expect": {
+    "kind": "ryuukyoku",
+    "reason": "kyuushu_kyuuhai",
+    "scoreDeltas": [
+      0,
+      0,
+      0,
+      0
+    ],
+    "tenpai": [
+      false,
+      false,
+      false,
+      false
+    ]
+  }
+}

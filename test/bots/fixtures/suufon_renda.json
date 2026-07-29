@@ -1,0 +1,45 @@
+{
+  "situation": "suufon_renda",
+  "note": "four identical wind discards",
+  "seed": "probe-36",
+  "handIndex": 12,
+  "start": {
+    "round": 1,
+    "kyoku": 3,
+    "honba": 0,
+    "dealer": 2,
+    "riichiSticks": 0,
+    "scores": [
+      20800,
+      10900,
+      61200,
+      7100
+    ]
+  },
+  "actions": [
+    {"seat":2,"action":{"type":"draw"}},
+    {"seat":2,"action":{"type":"discard","tile":109}},
+    {"seat":3,"action":{"type":"draw"}},
+    {"seat":3,"action":{"type":"discard","tile":110}},
+    {"seat":0,"action":{"type":"draw"}},
+    {"seat":0,"action":{"type":"discard","tile":111}},
+    {"seat":1,"action":{"type":"draw"}},
+    {"seat":1,"action":{"type":"discard","tile":108}}
+  ],
+  "expect": {
+    "kind": "ryuukyoku",
+    "reason": "suufon_renda",
+    "scoreDeltas": [
+      0,
+      0,
+      0,
+      0
+    ],
+    "tenpai": [
+      false,
+      false,
+      false,
+      false
+    ]
+  }
+}
