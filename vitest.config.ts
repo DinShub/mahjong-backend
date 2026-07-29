@@ -34,6 +34,16 @@ export default defineConfig({
     environment: 'node',
     include: ['src/**/*.spec.ts', 'test/**/*.test.ts'],
     reporters: ['default'],
+    /**
+     * The engine's property tests replay whole games and cross-check hundreds of hands against
+     * brute-force references. That work is deterministic and bounded — the slowest cases sit around
+     * 4–5 s here and two to three times that under `--coverage` on a slower machine, which is close
+     * enough to vitest's 5 s default that they had started failing intermittently in CI and locally.
+     *
+     * So a timeout in this suite means "the machine is slow", never "the test found something", and
+     * the useful setting is one generous enough that it only ever fires on a genuine hang.
+     */
+    testTimeout: 30_000,
     coverage: {
       provider: 'v8',
       reporter: ['text-summary', 'lcov'],
