@@ -9,6 +9,13 @@ export const APP_CONFIG = Symbol('APP_CONFIG');
 export type LogLevel = Env['LOG_LEVEL'];
 
 /**
+ * How long a bot waits before answering: `human` is the 400–1200 ms jitter of
+ * `docs/10-bots.md` §3, `instant` removes it. Kept as the profile *name* rather than a
+ * `PacingConfig` so that `infra/` does not import from `modules/`; `TableService` resolves it.
+ */
+export type BotPacingProfile = Env['BOT_PACING'];
+
+/**
  * The validated, shaped configuration every module consumes. Nothing reads `process.env`
  * directly — that way the whole surface is in one schema and one type.
  */
@@ -30,7 +37,7 @@ export interface AppConfig {
   readonly cors: { readonly origins: readonly string[] };
   readonly socket: { readonly origins: readonly string[] };
   readonly log: { readonly level: LogLevel; readonly pretty: boolean };
-  readonly bots: { readonly defaultLevel: BotLevel };
+  readonly bots: { readonly defaultLevel: BotLevel; readonly pacing: BotPacingProfile };
   readonly clock: {
     readonly turnBaseSeconds: number;
     readonly turnBankSeconds: number;
@@ -57,7 +64,7 @@ export function toAppConfig(env: Env): AppConfig {
     cors: Object.freeze({ origins: Object.freeze(env.CORS_ORIGINS) }),
     socket: Object.freeze({ origins: Object.freeze(env.SOCKET_ORIGINS) }),
     log: Object.freeze({ level: env.LOG_LEVEL, pretty: env.LOG_PRETTY }),
-    bots: Object.freeze({ defaultLevel: env.BOT_DEFAULT_LEVEL }),
+    bots: Object.freeze({ defaultLevel: env.BOT_DEFAULT_LEVEL, pacing: env.BOT_PACING }),
     clock: Object.freeze({
       turnBaseSeconds: env.TURN_BASE_SECONDS,
       turnBankSeconds: env.TURN_BANK_SECONDS,

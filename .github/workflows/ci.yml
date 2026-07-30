@@ -76,6 +76,12 @@ jobs:
       - name: Contract drift
         run: npm run check:contracts
 
+      # dist-fixtures/ is the wire form of test/bots/fixtures/, which the frontend syncs and
+      # replays. Emitted from the engine, so it changes whenever the engine's output does — which
+      # is exactly when the frontend needs to know.
+      - name: Fixture drift
+        run: npm run check:fixtures
+
       - name: Build
         run: npm run build
 

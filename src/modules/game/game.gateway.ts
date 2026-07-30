@@ -286,6 +286,14 @@ export class GameGateway
         if (this.tables.activeTableFor(session.userId) !== undefined) {
           return fail('ALREADY_IN_GAME', 'you are already seated at a table');
         }
+        // The creator is seated in the first `open` seat (§3), so a payload with none asks for a
+        // table its own creator cannot sit at. That used to succeed and produce one: no seat, no
+        // Ready button, and `table:start` filling the last chair with a fourth bot, leaving the
+        // person who made the table watching. Refusing it is the difference between a client bug
+        // that is visible and one that looks like the game ignoring you.
+        if (!payload.seats.some((seat) => seat.fill === 'open')) {
+          return fail('ILLEGAL_ACTION', 'at least one seat must be open for you to sit in');
+        }
         const table = this.tables.create({
           length: payload.length,
           isPrivate: payload.private,
@@ -336,11 +344,22 @@ export class GameGateway
       const table = this.tables.get((raw as TableIdPayload).tableId);
       if (table === undefined) return fail('TABLE_NOT_FOUND', 'no such table');
 
+      // Taken before anything is torn down: `leaveSeat` only frees a seat while the table is still
+      // `waiting`, and a player leaving a game in progress still has one to hand over.
+      const held = table.seatOf(session.userId);
       const seat = table.leaveSeat(session.userId);
       this.sockets.leaveTable(session.socket.id);
       void session.socket.leave(`table:${table.id}`);
       if (seat !== null) {
         this.toTable(table.id, 'table:playerLeft', { seat, player: playerInfo(session.user) });
+      } else if (held !== null && !this.sockets.seatIsAttended(table.id, held)) {
+        // Mid-game, leaving *is* a disconnect (`table.ts`: "after it starts, leaving is a
+        // disconnect, not a exit") — so say so, and the seat runs its grace and goes to a bot.
+        // Without this the table is never told: the player is gone, their seat still reads as
+        // online, and every one of its turns burns the full clock before timing out. The
+        // `seatIsAttended` check is the same one `handleDisconnect` makes, because a second tab
+        // watching that seat means nobody has actually left.
+        table.enqueue({ kind: 'connection', seat: held, connected: false });
       }
       // `docs/06-backend.md` §2: a `waiting` table dies with its last participant.
       if (!table.hasHumans && table.currentStatus === 'waiting') this.tables.dispose(table.id);

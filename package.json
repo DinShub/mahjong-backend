@@ -29,7 +29,9 @@
     "corpus:fetch": "tsx scripts/fetch-corpus.ts",
     "corpus:gate": "tsx scripts/conformance-gate.ts",
     "bots:soak": "tsx scripts/soak.ts",
-    "clean": "node -e \"fs.rmSync('dist',{recursive:true,force:true});fs.rmSync('coverage',{recursive:true,force:true})\""
+    "clean": "node -e \"fs.rmSync('dist',{recursive:true,force:true});fs.rmSync('coverage',{recursive:true,force:true})\"",
+    "emit:fixtures": "tsx scripts/emit-fixtures.ts",
+    "check:fixtures": "tsx scripts/emit-fixtures.ts --check"
   },
   "dependencies": {
     "@nestjs/common": "^11.1.0",

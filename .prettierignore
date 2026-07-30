@@ -7,3 +7,6 @@ package-lock.json
 # Collected by the soak (`npm run bots:soak -- --collect`). They keep one action per line, which
 # is not what prettier would do and is the only reason a two-hundred-action hand is readable.
 test/bots/fixtures/
+
+# Emitted by `npm run emit:fixtures`; hashed by the frontend's sync check.
+dist-fixtures/

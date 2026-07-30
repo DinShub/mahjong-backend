@@ -43,6 +43,11 @@ export const TEST_ENV: Record<string, string> = {
   SOCKET_ORIGINS: 'http://localhost:4200',
   LOG_LEVEL: 'silent',
   LOG_PRETTY: 'false',
+  // Bots answer immediately. At the shipped 400–1200 ms (`docs/10-bots.md` §3) a tonpuusen against
+  // three of them runs for about 200 seconds, so an e2e that plays one spends nearly all of its
+  // time inside `setTimeout` and outlives any budget a reader would think reasonable. Here rather
+  // than in the one test that plays bots today, so the next one does not have to rediscover it.
+  BOT_PACING: 'instant',
 };
 
 export function applyTestEnv(): void {

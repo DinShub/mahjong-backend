@@ -56,6 +56,7 @@ export const envSchema = z
       .transform((value) => value === 'true'),
 
     BOT_DEFAULT_LEVEL: z.enum(['easy', 'normal', 'hard']).default('normal'),
+    BOT_PACING: z.enum(['human', 'instant']).default('human'),
 
     TURN_BASE_SECONDS: z.coerce.number().int().min(1).default(5),
     TURN_BANK_SECONDS: z.coerce.number().int().min(0).default(20),
@@ -64,6 +65,10 @@ export const envSchema = z
   .refine(
     (env) => env.JWT_ACCESS_SECRET !== env.JWT_REFRESH_SECRET,
     'JWT_ACCESS_SECRET and JWT_REFRESH_SECRET must differ',
+  )
+  .refine(
+    (env) => !(env.NODE_ENV === 'production' && env.BOT_PACING === 'instant'),
+    'BOT_PACING=instant is for the test suite and the load harness only — a bot that answers in 3 ms makes the game feel broken (docs/10-bots.md §3), so it is refused when NODE_ENV=production',
   );
 
 export type Env = z.infer<typeof envSchema>;

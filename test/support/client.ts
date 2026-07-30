@@ -23,6 +23,7 @@ import type {
   Ack,
   ClientToServerEvents,
   GameEndedPayload,
+  PlayerAfkPayload,
   ProtocolError,
   ServerToClientEvents,
 } from '../../src/contracts/protocol.js';
@@ -76,6 +77,8 @@ export class TestClient {
   readonly tableStates: TableState[] = [];
   readonly errors: ProtocolError[] = [];
   readonly cancellations: { promptId: string; reason: string }[] = [];
+  /** Seats that went to a bot, and whether they came back — `player:afk`. */
+  readonly afk: PlayerAfkPayload[] = [];
   ended: GameEndedPayload | null = null;
   demoted = false;
   activeTableId: string | null = null;
@@ -196,6 +199,9 @@ export class TestClient {
     });
     this.socket.on('game:promptCancelled', (payload) => {
       this.cancellations.push(payload);
+    });
+    this.socket.on('player:afk', (payload) => {
+      this.afk.push(payload);
     });
     this.socket.on('game:prompt', (prompt) => {
       this.prompts.push(prompt);

@@ -18,11 +18,17 @@ import { SEATS } from '@contracts/actions.js';
 import type { BotLevel, GameLength, PlayerInfo, RuleConfig, Seat } from '@contracts/actions.js';
 import type { SeatConfig } from '@contracts/views.js';
 import { APP_CONFIG } from '@infra/config/app-config.js';
-import type { AppConfig } from '@infra/config/app-config.js';
+import type { AppConfig, BotPacingProfile } from '@infra/config/app-config.js';
 import { AppLogger } from '@infra/logging/logger.service.js';
 import { newObjectId } from '@infra/mongo/object-id.js';
-import { botPlayerInfoFor, createDefaultRegistry, profileForLevel } from '@modules/bots/index.js';
-import type { BotRegistry, SeatTransport } from '@modules/bots/index.js';
+import {
+  DEFAULT_PACING,
+  INSTANT_PACING,
+  botPlayerInfoFor,
+  createDefaultRegistry,
+  profileForLevel,
+} from '@modules/bots/index.js';
+import type { BotRegistry, PacingConfig, SeatTransport } from '@modules/bots/index.js';
 
 import { Table } from './table.js';
 import type { TableSeatInit } from './table.js';
@@ -37,6 +43,22 @@ export const DISPOSAL_DELAY_MS = 60_000;
 /** Ambiguous characters are left out: an invite code gets read aloud and typed by hand. */
 const INVITE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const INVITE_LENGTH = 6;
+
+/**
+ * The configured bot pacing profile, resolved to the delays a `Table` hands its bot seats.
+ *
+ * `Table` has always accepted `botPacing` and its own comment said tests should pass
+ * `INSTANT_PACING` — but nothing between the environment and the constructor carried it, so a test
+ * that went through the gateway got the shipped 400–1200 ms whatever it asked for. A `tonpuusen`
+ * against three bots takes ~200 s that way, which is a test that mostly measures `setTimeout`.
+ *
+ * A `Record` rather than a ternary: a third profile then fails to compile here instead of silently
+ * resolving to `human`.
+ */
+const PACING_BY_PROFILE: Readonly<Record<BotPacingProfile, PacingConfig>> = Object.freeze({
+  human: DEFAULT_PACING,
+  instant: INSTANT_PACING,
+});
 
 export interface CreateTableInput {
   length: GameLength;
@@ -241,6 +263,7 @@ export class TableService implements OnModuleDestroy {
         bankSeconds: this.config.clock.turnBankSeconds,
       },
       disconnectGraceSeconds: this.config.clock.disconnectGraceSeconds,
+      botPacing: PACING_BY_PROFILE[this.config.bots.pacing],
       registry: this.registry,
       sink: this.lateSink,
       persistence: this.latePersistence,

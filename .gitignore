@@ -21,3 +21,7 @@ Thumbs.db
 
 # NOTE: dist-contracts/ is deliberately NOT ignored. It is the emitted contract the frontend
 # syncs from, and committing it makes protocol changes reviewable in the diff.
+
+# NOTE: dist-fixtures/ is likewise NOT ignored. It is the wire form of the rare-situation
+# fixtures, emitted by `npm run emit:fixtures`, and the frontend syncs it with
+# `npm run sync:fixtures` to test its store, its layout and its e2e suite against real games.

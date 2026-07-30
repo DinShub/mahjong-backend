@@ -19,6 +19,7 @@ describe('env validation', () => {
     expect(env.PORT).toBe(3000);
     expect(env.LOG_LEVEL).toBe('info');
     expect(env.BOT_DEFAULT_LEVEL).toBe('normal');
+    expect(env.BOT_PACING).toBe('human');
     expect(env.TURN_BASE_SECONDS).toBe(5);
     expect(env.TURN_BANK_SECONDS).toBe(20);
     expect(env.DISCONNECT_GRACE_SECONDS).toBe(60);
@@ -61,6 +62,17 @@ describe('env validation', () => {
     );
   });
 
+  it('allows instant bot pacing outside production, and refuses it inside', () => {
+    expect(parseEnv({ ...VALID, BOT_PACING: 'instant' }).BOT_PACING).toBe('instant');
+    expect(() => parseEnv({ ...VALID, NODE_ENV: 'production', BOT_PACING: 'instant' })).toThrow(
+      EnvValidationError,
+    );
+    // The production default is still allowed to be stated explicitly.
+    expect(parseEnv({ ...VALID, NODE_ENV: 'production', BOT_PACING: 'human' }).BOT_PACING).toBe(
+      'human',
+    );
+  });
+
   it('coerces numeric variables and range-checks them', () => {
     expect(parseEnv({ ...VALID, PORT: '8080' }).PORT).toBe(8080);
     expect(() => parseEnv({ ...VALID, PORT: '0' })).toThrow(EnvValidationError);
@@ -81,6 +93,7 @@ describe('config shaping', () => {
     expect(config.mongo.dbName).toBe('mahjong_test');
     expect(config.log.pretty).toBe(true);
     expect(config.clock.turnBaseSeconds).toBe(5);
+    expect(config.bots.pacing).toBe('human');
     expect(Object.isFrozen(config)).toBe(true);
     expect(Object.isFrozen(config.mongo)).toBe(true);
   });
