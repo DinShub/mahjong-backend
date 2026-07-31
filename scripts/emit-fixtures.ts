@@ -33,19 +33,24 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { SEATS } from '@contracts/actions.js';
-import type { Action, GameEvent, Seat } from '@contracts/actions.js';
+import { STANDARD_RULES } from '@contracts/actions.js';
+import type { Action, GameEvent, RuleConfig, Seat } from '@contracts/actions.js';
 import { project } from '@contracts/project.js';
+import type { ReplayHandIndex, ReplayLog } from '@contracts/stats.js';
 import type { PlayerView } from '@contracts/views.js';
 
 import {
   applyAction,
   buildPlayerView,
   createGameState,
+  finalPlacements,
   legalActions,
   promptOptions,
+  seedHash,
   startHand,
   toWireAction,
 } from '@engine/index.js';
+import { runHand } from '@engine/testkit.js';
 import type { GameState } from '@engine/index.js';
 
 import { TEST_PLAYERS } from '../src/modules/bots/testkit.js';
@@ -155,6 +160,116 @@ function buildWireFixture(fixture: RareFixture): WireFixture {
   };
 }
 
+// ---------------------------------------------------------------------------
+// The replay fixture
+// ---------------------------------------------------------------------------
+
+/**
+ * **[M5]** One complete game, unredacted, in the exact shape `GET /replays/:gameId` serves.
+ *
+ * The per-hand fixtures above are projected for one seat, which is right for what they test — a
+ * client folding what a client is sent. A replay is the opposite case: `contracts/stats.ts` serves
+ * the whole log because the game is over, and the client redacts it itself.
+ *
+ * Publishing it here rather than hand-writing one in the frontend buys the thing that matters.
+ * The client's seed verifier (`features/replay/verify-seed.ts`) is a deliberate second
+ * implementation of the wall derivation, and this is a wall **this engine actually dealt** from a
+ * seed whose `sha256` is the `seedHash` in the log. An end-to-end test that presses "Verify the
+ * wall" and gets "verified" is therefore checking the two implementations against each other
+ * through the whole stack, which no fixture written by hand on the client side could do.
+ *
+ * A tonpuusen played by the testkit's default chooser: everyone draws and tsumogiri-discards, so
+ * nobody calls and nobody wins by design — it ends in four exhaustive draws. That is the point. The
+ * *rules* are covered by 12 009 real hands; what this has to be is short, deterministic, and
+ * genuinely derived from its seed.
+ */
+const REPLAY_SEED = 'm5-replay-fixture';
+const REPLAY_GAME_ID = '65a1b2c3d4e5f60718293a4b';
+
+function buildReplayFixture(): ReplayLog {
+  const config: RuleConfig = { ...STANDARD_RULES, length: 'tonpuusen' };
+  const state = createGameState(REPLAY_SEED, config);
+  const events: GameEvent[] = [
+    {
+      t: 'game-start',
+      config,
+      players: [...TEST_PLAYERS],
+      seedHash: seedHash(REPLAY_SEED),
+    },
+    ...startHand(state),
+  ];
+
+  const hands: ReplayHandIndex[] = [];
+  let handStart = 1;
+  for (let guard = 0; guard < 40; guard++) {
+    // The header is read *before* the hand runs: finishing one advances the kyoku, the honba and
+    // sometimes the dealer, and a row labelled with the next hand's numbers is a transport bar
+    // that names the wrong hand.
+    const header = {
+      round: state.round,
+      kyoku: state.kyoku,
+      honba: state.honba,
+      dealer: state.dealerSeat,
+    };
+    const produced = runHand(state);
+    events.push(...produced);
+    const result = events.slice(handStart).find((event) => event.t === 'ryuukyoku' || event.t === 'agari');
+    hands.push({
+      index: hands.length,
+      ...header,
+      result:
+        result?.t === 'agari'
+          ? result.winners[0]?.from === result.winners[0]?.seat
+            ? 'tsumo'
+            : 'ron'
+          : 'ryuukyoku',
+      startEvent: handStart,
+      endEvent: events.length,
+      scoreDeltas:
+        result === undefined ? [0, 0, 0, 0] : (result as { scoreDeltas: number[] }).scoreDeltas,
+      scoresAfter: [...state.scores],
+      winners:
+        result?.t === 'agari'
+          ? result.winners.map((winner) => ({
+              seat: winner.seat,
+              han: winner.han,
+              fu: winner.fu,
+              points: winner.points,
+              yaku: winner.yaku.map((value) => value.name),
+            }))
+          : [],
+    });
+    if (state.gameOver) break;
+    handStart = events.length;
+    events.push(...startHand(state));
+  }
+
+  const placements = finalPlacements(state);
+  events.push({ t: 'game-end', placements, seed: REPLAY_SEED });
+
+  return {
+    gameId: REPLAY_GAME_ID,
+    config,
+    length: 'tonpuusen',
+    players: [...TEST_PLAYERS],
+    userIds: TEST_PLAYERS.map((player) => player.userId),
+    seed: REPLAY_SEED,
+    seedHash: seedHash(REPLAY_SEED),
+    placements,
+    hands,
+    events,
+    // Fixed, not `Date.now()`: the output has to be byte-identical every run for the drift check.
+    startedAt: '2026-07-31T10:00:00.000Z',
+    endedAt: '2026-07-31T10:20:00.000Z',
+  };
+}
+
+function serialiseReplay(log: ReplayLog): string {
+  const events = log.events.map((event) => `    ${JSON.stringify(event)}`).join(',\n');
+  const shell = { ...log, events: '@@EVENTS@@' };
+  return `${JSON.stringify(shell, null, 2).replace('"@@EVENTS@@"', `[\n${events}\n  ]`)}\n`;
+}
+
 function serialise(fixture: WireFixture): string {
   // Steps one per line: a hand is a couple of hundred of them and a fully expanded diff is
   // unreadable, exactly as `test/bots/fixtures.ts` found for the engine form.
@@ -183,6 +298,9 @@ function main(): void {
   for (const fixture of fixtures) {
     files.set(`${fixture.situation}.json`, serialise(buildWireFixture(fixture)));
   }
+  // [M5] Not a `situation`, and named apart from them: this one is a whole game rather than a
+  // hand, and the frontend loads it through a different door.
+  files.set('replay.json', serialiseReplay(buildReplayFixture()));
   files.set('manifest.json', manifestOf(files));
 
   if (check) {
