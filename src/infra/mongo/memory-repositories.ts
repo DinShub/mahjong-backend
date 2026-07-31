@@ -452,14 +452,12 @@ export class MemoryGamesRepository implements GamesRepository {
     if (rated !== null) {
       // Read all four first, then write all four — the same pre-game-ratings rule the transaction
       // enforces, for the same reason: otherwise the result depends on seat order.
-      const current = rated.map(
-        (player): Glicko => {
-          const existing = this.store.ratings.get(player.userId);
-          return existing === undefined
-            ? startingGlicko()
-            : { rating: existing.rating, rd: existing.rd, volatility: existing.volatility };
-        },
-      );
+      const current = rated.map((player): Glicko => {
+        const existing = this.store.ratings.get(player.userId);
+        return existing === undefined
+          ? startingGlicko()
+          : { rating: existing.rating, rd: existing.rd, volatility: existing.volatility };
+      });
       const next = rateGame(current, rated);
       for (const [index, player] of rated.entries()) {
         const existing = this.store.ratings.get(player.userId);

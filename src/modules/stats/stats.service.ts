@@ -25,7 +25,12 @@ import type {
   ReplayLog,
   UserProfile,
 } from '@contracts/stats.js';
-import { GAMES_REPOSITORY, GAME_EVENTS_REPOSITORY, STATS_REPOSITORY, USERS_REPOSITORY } from '@infra/mongo/repositories.js';
+import {
+  GAMES_REPOSITORY,
+  GAME_EVENTS_REPOSITORY,
+  STATS_REPOSITORY,
+  USERS_REPOSITORY,
+} from '@infra/mongo/repositories.js';
 import type {
   GamesRepository,
   GameEventsRepository,
@@ -159,14 +164,12 @@ export class StatsService {
       userIds: game.players.map((player) => player.userId),
       seed: game.seed,
       seedHash: game.seedHash,
-      placements: game.players.map(
-        (player, seat): Placement => ({
-          seat: seat as Seat,
-          place: player.placement ?? ((seat + 1) as 1 | 2 | 3 | 4),
-          finalScore: player.finalScore ?? player.startingScore,
-          netScore: player.netScore ?? 0,
-        }),
-      ),
+      placements: game.players.map((player, seat): Placement => ({
+        seat: seat as Seat,
+        place: player.placement ?? ((seat + 1) as 1 | 2 | 3 | 4),
+        finalScore: player.finalScore ?? player.startingScore,
+        netScore: player.netScore ?? 0,
+      })),
       hands: indexHands(game, events),
       events,
       startedAt: game.startedAt.toISOString(),

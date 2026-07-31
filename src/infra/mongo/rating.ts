@@ -173,10 +173,7 @@ function clampRd(rd: number): number {
  * player is updated against the *pre-game* ratings of the others, so the outcome does not depend on
  * the order they are processed in — which is the difference between a rating system and a race.
  */
-export function rateGame(
-  current: readonly Glicko[],
-  players: readonly RatedPlayer[],
-): Glicko[] {
+export function rateGame(current: readonly Glicko[], players: readonly RatedPlayer[]): Glicko[] {
   const mus = current.map((entry) => (entry.rating - 1500) / SCALE);
   const phis = current.map((entry) => entry.rd / SCALE);
 

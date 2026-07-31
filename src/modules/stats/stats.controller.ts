@@ -28,12 +28,7 @@ import type { FastifyReply } from 'fastify';
 
 import { gameHistoryQuerySchema } from '@contracts/schemas.js';
 import { GAME_HISTORY_PAGE_SIZE, ME } from '@contracts/stats.js';
-import type {
-  GameHistoryPage,
-  ReplayLog,
-  StatsErrorCode,
-  UserProfile,
-} from '@contracts/stats.js';
+import type { GameHistoryPage, ReplayLog, StatsErrorCode, UserProfile } from '@contracts/stats.js';
 import { JwtAuthGuard } from '@modules/auth/jwt-auth.guard.js';
 import type { AuthenticatedRequest } from '@modules/auth/jwt-auth.guard.js';
 
@@ -85,7 +80,8 @@ export class StatsController {
   private resolveUserId(id: string, request: AuthenticatedRequest): string {
     if (id === ME) {
       const user = request.user;
-      if (user === undefined) throw new BadRequestException({ code: 'BAD_REQUEST', message: 'me requires a token' });
+      if (user === undefined)
+        throw new BadRequestException({ code: 'BAD_REQUEST', message: 'me requires a token' });
       return user.id;
     }
     if (!OBJECT_ID.test(id)) {

@@ -213,7 +213,9 @@ function buildReplayFixture(): ReplayLog {
     };
     const produced = runHand(state);
     events.push(...produced);
-    const result = events.slice(handStart).find((event) => event.t === 'ryuukyoku' || event.t === 'agari');
+    const result = events
+      .slice(handStart)
+      .find((event) => event.t === 'ryuukyoku' || event.t === 'agari');
     hands.push({
       index: hands.length,
       ...header,

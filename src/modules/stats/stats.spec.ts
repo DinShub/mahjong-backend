@@ -47,7 +47,10 @@ function hand(index: number, overrides: Partial<GameHandRecord> = {}): GameHandR
         han: 3,
         fu: 30,
         points: 3900,
-        yaku: [{ id: 'riichi', han: 1 }, { id: 'menzen_tsumo', han: 1 }],
+        yaku: [
+          { id: 'riichi', han: 1 },
+          { id: 'menzen_tsumo', han: 1 },
+        ],
         yakuman: [],
         dora: 1,
         uraDora: 0,
@@ -297,7 +300,10 @@ describe('StatsService', () => {
       expect(log.seedHash).toBe('a'.repeat(64));
       expect(log.events).toHaveLength(5);
       // Unredacted on purpose — the game is over, and the seat switcher redacts on the client.
-      expect(log.events[0]).toMatchObject({ t: 'hand-start', hands: [['1m'], ['2m'], ['3m'], ['4m']] });
+      expect(log.events[0]).toMatchObject({
+        t: 'hand-start',
+        hands: [['1m'], ['2m'], ['3m'], ['4m']],
+      });
       expect(log.placements.map((placement) => placement.place)).toEqual([1, 2, 3, 4]);
 
       expect(log.hands).toHaveLength(2);

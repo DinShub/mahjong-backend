@@ -39,6 +39,11 @@ curl -i localhost:3000/health/ready # 200 when Mongo answers, 503 while it does 
 | `npm run corpus:fetch`                 | download Tenhou logs into `test/corpus/cache/` (gitignored)             |
 | `npm run corpus:gate`                  | the M1 gate: replay 10 000 real hands, require zero divergence          |
 | `npm run bots:soak`                    | four bots play N hanchans with every assertion on                       |
+| `npm run emit:fixtures`                | publish the wire fixtures + a whole-game replay for the frontend        |
+| `npm run check:fixtures`               | fail if `dist-fixtures/` is stale                                       |
+| `npm run migrate` / `migrate:check`    | create every index in `indexes.ts`; `--check` reports drift             |
+| `npm run stats:check`                  | rebuild a sample of `playerStats` and report divergence; exits 1 if any |
+| `npm run stats:recompute`              | rebuild and **store** — the backfill path, after a stats bug            |
 
 ## Layout
 
@@ -49,10 +54,28 @@ src/
 ├── infra/       config (zod-validated env), logging (pino), mongo
 └── modules/
     ├── bots/    seat agents + policy registry + baseline_v1           [M2]
-    ├── game/    socket gateway (handshake only so far)
+    ├── game/    socket gateway
     ├── health/
-    └──          auth/tables/matchmaking/…                             [M3]
+    ├── stats/   profile, history and replay reads                     [M5]
+    └──          auth/tables/matchmaking/users                         [M3]
 ```
+
+### The read surface
+
+`docs/06-backend.md` §2 splits these across `users`, `replays` and `stats`; they share one module
+because they are three projections of the same two collections.
+
+| Route                           | What                                                     |
+| ------------------------------- | -------------------------------------------------------- |
+| `GET /stats/me`                 | the caller's profile + aggregates. Bearer token required |
+| `GET /users/:id/profile`        | a public profile. `:id` may be the literal `me`          |
+| `GET /users/:id/games`          | game history, `?limit=&cursor=`                          |
+| `GET /replays/:gameId`          | the **whole, unredacted** log — finished games only      |
+| `GET /replays/:gameId/download` | the same body as a `.json` attachment                    |
+
+The replay endpoint's status check is the one rule `docs/09-database.md` states in bold, and it runs
+before the log is read, so the refusal path never has the secret in memory. `stats.spec.ts` asserts
+both the refusal and that the log really does contain every player's hand.
 
 ### `contracts/` is special
 

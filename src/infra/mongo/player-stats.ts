@@ -14,12 +14,7 @@
  * twice.
  */
 
-import type {
-  GameHandRecord,
-  GameRecord,
-  PlayerStatsRecord,
-  StatsDelta,
-} from './records.js';
+import type { GameHandRecord, GameRecord, PlayerStatsRecord, StatsDelta } from './records.js';
 import type { GameLength, Placement, Seat } from '@contracts/actions.js';
 
 export function emptyStats(userId: string, now: Date): PlayerStatsRecord {

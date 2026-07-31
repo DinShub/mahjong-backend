@@ -83,10 +83,7 @@ describe('rateGame', () => {
 
   it('moves a settled rating less than an unsettled one', () => {
     const outcome = players([26, 2, -15, -33]);
-    const settled: Glicko[] = [
-      { rating: 1500, rd: 50, volatility: 0.06 },
-      ...fresh(3),
-    ];
+    const settled: Glicko[] = [{ rating: 1500, rd: 50, volatility: 0.06 }, ...fresh(3)];
     const unsettled = fresh();
     const settledMove = Math.abs(rateGame(settled, outcome)[0]!.rating - 1500);
     const unsettledMove = Math.abs(rateGame(unsettled, outcome)[0]!.rating - 1500);
@@ -191,7 +188,11 @@ describe('ratedPlayers', () => {
 
   it('refuses a malformed result rather than rating a guess', () => {
     expect(
-      ratedPlayers({ length: 'hanchan', placements: placements.slice(0, 3), userIds: ['a', 'b', 'c', 'd'] }),
+      ratedPlayers({
+        length: 'hanchan',
+        placements: placements.slice(0, 3),
+        userIds: ['a', 'b', 'c', 'd'],
+      }),
     ).toBeNull();
     expect(ratedPlayers({ length: 'hanchan', placements, userIds: ['a', 'b', 'c'] })).toBeNull();
   });

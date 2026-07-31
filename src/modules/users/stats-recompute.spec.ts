@@ -72,7 +72,10 @@ function hand(index: number, overrides: Partial<GameHandRecord> = {}): GameHandR
         han: 4,
         fu: 30,
         points: 7700,
-        yaku: [{ id: 'riichi', han: 1 }, { id: 'tanyao', han: 1 }],
+        yaku: [
+          { id: 'riichi', han: 1 },
+          { id: 'tanyao', han: 1 },
+        ],
         yakuman: [],
         dora: 2,
         uraDora: 0,

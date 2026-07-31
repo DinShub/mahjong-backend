@@ -112,7 +112,9 @@ async function main(): Promise<void> {
     checked += 1;
     if (args.write) {
       const rebuilt = await service.recomputeUser(userId);
-      console.log(`  rebuilt ${userId}: ${String(rebuilt.games)} games, ${String(rebuilt.hands)} hands`);
+      console.log(
+        `  rebuilt ${userId}: ${String(rebuilt.games)} games, ${String(rebuilt.hands)} hands`,
+      );
       continue;
     }
     if (report(await service.checkUser(userId))) diverged += 1;
