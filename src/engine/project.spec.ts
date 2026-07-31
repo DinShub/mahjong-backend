@@ -3,8 +3,8 @@ import { describe, expect, it } from 'vitest';
 import { SEATS } from '@contracts/actions.js';
 import type { GameEvent } from '@contracts/actions.js';
 
-import { concealedTilesRevealed, disclosedTiles, project, projectAll } from './project.js';
-import type { Viewer } from './project.js';
+import { concealedTilesRevealed, disclosedTiles, project, projectAll } from '@contracts/project.js';
+import type { Viewer } from '@contracts/project.js';
 import { newGame, runGame } from './testkit.js';
 
 const VIEWERS: Viewer[] = [0, 1, 2, 3, null];

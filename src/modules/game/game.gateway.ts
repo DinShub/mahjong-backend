@@ -60,8 +60,8 @@ import type {
 } from '@contracts/protocol.js';
 import { CLIENT_EVENT_SCHEMAS, handshakeAuthSchema } from '@contracts/schemas.js';
 import type { GameEvent, GameLength, PlayerInfo, Seat } from '@contracts/actions.js';
+import { project } from '@contracts/project.js';
 import type { Prompt, TableState } from '@contracts/views.js';
-import { project } from '@engine/index.js';
 import { AppLogger } from '@infra/logging/logger.service.js';
 import { USERS_REPOSITORY } from '@infra/mongo/repositories.js';
 import type { UsersRepository } from '@infra/mongo/repositories.js';

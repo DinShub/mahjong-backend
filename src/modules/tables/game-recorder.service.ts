@@ -23,6 +23,7 @@ import type { OnModuleDestroy } from '@nestjs/common';
 import type { GameEvent } from '@contracts/actions.js';
 import { AppLogger } from '@infra/logging/logger.service.js';
 import { deriveStatsDeltas } from '@infra/mongo/player-stats.js';
+import { ratedPlayers } from '@infra/mongo/rating.js';
 import { GAMES_REPOSITORY, GAME_EVENTS_REPOSITORY } from '@infra/mongo/repositories.js';
 import type { GameEventsRepository, GamesRepository } from '@infra/mongo/repositories.js';
 import type { GameHandRecord, LoggedAction } from '@infra/mongo/records.js';
@@ -122,11 +123,18 @@ export class GameRecorder implements TablePersistence, OnModuleDestroy {
       return;
     }
 
+    const userIds = game.players.map((player) => player.userId);
     const deltas = deriveStatsDeltas({
       length: game.length,
       hands: game.hands,
       placements: input.placements,
-      userIds: game.players.map((player) => player.userId),
+      userIds,
+    });
+    // `null` for anything with a bot in it — open decision 5's *"never toward rating"*.
+    const rated = ratedPlayers({
+      length: game.length,
+      placements: input.placements,
+      userIds,
     });
 
     const applied = await this.games.finalise(
@@ -139,6 +147,7 @@ export class GameRecorder implements TablePersistence, OnModuleDestroy {
         afkTakeover: input.afkTakeover,
       },
       deltas,
+      rated,
     );
     this.logger
       .forTable({ tableId: game.tableId, gameId })

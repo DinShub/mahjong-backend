@@ -25,6 +25,7 @@ import type {
   RyuukyokuReason,
   Seat,
 } from '@contracts/actions.js';
+import { project } from '@contracts/project.js';
 import type { PlayerView, Prompt } from '@contracts/views.js';
 
 import {
@@ -35,7 +36,6 @@ import {
   finalPlacements,
   handWaits,
   legalActions,
-  project,
   promptOptions,
   prng,
   resolveEngineAction,

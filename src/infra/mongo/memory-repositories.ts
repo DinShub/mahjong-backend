@@ -31,7 +31,9 @@ import {
 } from './repositories.js';
 import { newObjectId } from './object-id.js';
 import { applyStatsDelta } from './player-stats.js';
-import { DEFAULT_USER_SETTINGS, RATING_DEFAULTS } from './records.js';
+import { rateGame, startingGlicko } from './rating.js';
+import type { Glicko, RatedPlayer } from './rating.js';
+import { DEFAULT_USER_SETTINGS } from './records.js';
 import type {
   BotProfileRecord,
   EventAppend,
@@ -406,11 +408,19 @@ export class MemoryGamesRepository implements GamesRepository {
     return Promise.resolve();
   }
 
-  finalise(finalisation: GameFinalisation, stats: readonly StatsDelta[]): Promise<boolean> {
-    return attempt(() => this.finaliseSync(finalisation, stats));
+  finalise(
+    finalisation: GameFinalisation,
+    stats: readonly StatsDelta[],
+    rated: readonly RatedPlayer[] | null,
+  ): Promise<boolean> {
+    return attempt(() => this.finaliseSync(finalisation, stats, rated));
   }
 
-  private finaliseSync(finalisation: GameFinalisation, stats: readonly StatsDelta[]): boolean {
+  private finaliseSync(
+    finalisation: GameFinalisation,
+    stats: readonly StatsDelta[],
+    rated: readonly RatedPlayer[] | null,
+  ): boolean {
     const game = this.require(finalisation.gameId);
     // The idempotency guard of `docs/09-database.md`: re-running recovery cannot double-count.
     if (game.ratingApplied) return false;
@@ -437,12 +447,27 @@ export class MemoryGamesRepository implements GamesRepository {
         delta.userId,
         applyStatsDelta(previous, delta, finalisation.endedAt),
       );
-      if (!this.store.ratings.has(delta.userId)) {
-        this.store.ratings.set(delta.userId, {
-          userId: delta.userId,
+    }
+
+    if (rated !== null) {
+      // Read all four first, then write all four — the same pre-game-ratings rule the transaction
+      // enforces, for the same reason: otherwise the result depends on seat order.
+      const current = rated.map(
+        (player): Glicko => {
+          const existing = this.store.ratings.get(player.userId);
+          return existing === undefined
+            ? startingGlicko()
+            : { rating: existing.rating, rd: existing.rd, volatility: existing.volatility };
+        },
+      );
+      const next = rateGame(current, rated);
+      for (const [index, player] of rated.entries()) {
+        const existing = this.store.ratings.get(player.userId);
+        this.store.ratings.set(player.userId, {
+          userId: player.userId,
           seasonId: null,
-          ...RATING_DEFAULTS,
-          gamesRated: 0,
+          ...next[index]!,
+          gamesRated: (existing?.gamesRated ?? 0) + 1,
           updatedAt: finalisation.endedAt,
         });
       }
@@ -455,8 +480,25 @@ export class MemoryGamesRepository implements GamesRepository {
     limit: number,
     cursor?: string,
   ): Promise<{ games: GameRecord[]; nextCursor: string | null }> {
+    return this.page(userId, limit, cursor, () => true);
+  }
+
+  listFinishedForUser(
+    userId: string,
+    limit: number,
+    cursor?: string,
+  ): Promise<{ games: GameRecord[]; nextCursor: string | null }> {
+    return this.page(userId, limit, cursor, (game) => game.status === 'finished');
+  }
+
+  private page(
+    userId: string,
+    limit: number,
+    cursor: string | undefined,
+    keep: (game: GameRecord) => boolean,
+  ): Promise<{ games: GameRecord[]; nextCursor: string | null }> {
     const all = [...this.store.games.values()]
-      .filter((game) => game.players.some((player) => player.userId === userId))
+      .filter((game) => game.players.some((player) => player.userId === userId) && keep(game))
       .sort((a, b) => b.startedAt.getTime() - a.startedAt.getTime() || (a.id < b.id ? 1 : -1));
     const start = cursor === undefined ? 0 : all.findIndex((game) => game.id === cursor) + 1;
     const page = all.slice(start, start + limit);
@@ -582,6 +624,15 @@ export class MemoryStatsRepository implements StatsRepository {
   replaceStats(stats: PlayerStatsRecord): Promise<void> {
     this.store.playerStats.set(stats.userId, clone(stats));
     return Promise.resolve();
+  }
+
+  sampleUserIds(limit: number, after?: string): Promise<string[]> {
+    // Sorted by id, matching Mongo's `{ userId: 1 }` — the paging contract is the ordering, and a
+    // `Map`'s insertion order is not it.
+    const ids = [...this.store.playerStats.keys()].sort();
+    const start = after === undefined ? 0 : ids.findIndex((id) => id > after);
+    if (start < 0) return Promise.resolve([]);
+    return Promise.resolve(ids.slice(start, start + limit));
   }
 }
 

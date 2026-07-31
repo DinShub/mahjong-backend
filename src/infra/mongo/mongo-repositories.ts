@@ -22,7 +22,7 @@ import type { ClientSession, Connection, Model } from 'mongoose';
 
 import { GAME_EVENTS_TTL_SECONDS } from './indexes.js';
 import { applyStatsDelta } from './player-stats.js';
-import { DEFAULT_USER_SETTINGS, RATING_DEFAULTS } from './records.js';
+import { DEFAULT_USER_SETTINGS } from './records.js';
 import type {
   BotProfileRecord,
   EventAppend,
@@ -55,6 +55,8 @@ import {
   type UserPatch,
   type UsersRepository,
 } from './repositories.js';
+import { rateGame, startingGlicko } from './rating.js';
+import type { Glicko, RatedPlayer } from './rating.js';
 import { MODELS } from './schemas.js';
 import type { ModelName } from './schemas.js';
 import type { GameLength, RuleConfig } from '@contracts/actions.js';
@@ -571,14 +573,18 @@ export class MongoGamesRepository implements GamesRepository {
    * lives in the *filter*, so a live game end racing a recovery leaves exactly one winner and the
    * loser returns `false` having written nothing.
    */
-  async finalise(finalisation: GameFinalisation, stats: readonly StatsDelta[]): Promise<boolean> {
+  async finalise(
+    finalisation: GameFinalisation,
+    stats: readonly StatsDelta[],
+    rated: readonly RatedPlayer[] | null,
+  ): Promise<boolean> {
     this.transactional ??= supportsTransactions(this.connection);
     if (await this.transactional) {
       const session = await this.connection.startSession();
       try {
         let applied = false;
         await session.withTransaction(async () => {
-          applied = await this.writeFinalisation(finalisation, stats, session);
+          applied = await this.writeFinalisation(finalisation, stats, rated, session);
         });
         return applied;
       } finally {
@@ -596,12 +602,13 @@ export class MongoGamesRepository implements GamesRepository {
     // Development against a standalone `mongod`. The sequence is identical and `ratingApplied`
     // still makes it idempotent; what is given up is atomicity between the game and the stats —
     // a risk a laptop may take and a production deployment may not.
-    return this.writeFinalisation(finalisation, stats, undefined);
+    return this.writeFinalisation(finalisation, stats, rated, undefined);
   }
 
   private async writeFinalisation(
     finalisation: GameFinalisation,
     stats: readonly StatsDelta[],
+    rated: readonly RatedPlayer[] | null,
     session: ClientSession | undefined,
   ): Promise<boolean> {
     const withSession = session === undefined ? {} : { session };
@@ -661,35 +668,89 @@ export class MongoGamesRepository implements GamesRepository {
           { upsert: true, ...withSession },
         )
         .exec();
+    }
 
-      // v1 stores a rating row and leaves the number alone: `tasks/backlog.md` puts the Glicko-2
-      // computation in M5, and a row that exists from a player's first game is what gives it
-      // history to seed from. `docs/09-database.md`: *"v1 computes and stores a rating after every
-      // game but does not surface it"*.
+    await this.writeRatings(rated, finalisation.endedAt, ratingsModel, session);
+    return true;
+  }
+
+  /**
+   * `docs/09-database.md`: *"v1 computes and stores a rating after every game but does not surface
+   * it."*
+   *
+   * The four reads happen before any of the four writes, so every player is rated against the
+   * others' *pre-game* numbers — inside the same transaction as the stats, which is what makes the
+   * `ratingApplied` guard cover ratings too.
+   */
+  private async writeRatings(
+    rated: readonly RatedPlayer[] | null,
+    at: Date,
+    ratingsModel: Model<RatingDoc>,
+    session: ClientSession | undefined,
+  ): Promise<void> {
+    if (rated === null) return;
+    const withSession = session === undefined ? {} : { session };
+
+    const current: Glicko[] = [];
+    for (const player of rated) {
+      const doc = await ratingsModel
+        .findOne({ userId: oid(player.userId), seasonId: null })
+        .session(session ?? null)
+        .lean<RatingDoc | null>()
+        .exec();
+      current.push(
+        doc === null
+          ? startingGlicko()
+          : { rating: doc.rating, rd: doc.rd, volatility: doc.volatility },
+      );
+    }
+
+    const next = rateGame(current, rated);
+    for (const [index, player] of rated.entries()) {
+      const glicko = next[index]!;
       await ratingsModel
         .updateOne(
-          { userId: oid(delta.userId), seasonId: null },
-          {
-            $setOnInsert: { ...RATING_DEFAULTS },
-            $inc: { gamesRated: 1 },
-            $set: { updatedAt: finalisation.endedAt },
-          },
+          { userId: oid(player.userId), seasonId: null },
+          { $set: { ...glicko, updatedAt: at }, $inc: { gamesRated: 1 } },
           { upsert: true, ...withSession },
         )
         .exec();
     }
-    return true;
   }
 
-  async listForUser(
+  listForUser(
     userId: string,
     limit: number,
     cursor?: string,
   ): Promise<{ games: GameRecord[]; nextCursor: string | null }> {
-    const filter: Record<string, unknown> = { 'players.userId': oid(userId) };
-    if (cursor !== undefined) filter['_id'] = { $lt: oid(cursor) };
+    return this.page({ 'players.userId': oid(userId) }, limit, cursor);
+  }
+
+  listFinishedForUser(
+    userId: string,
+    limit: number,
+    cursor?: string,
+  ): Promise<{ games: GameRecord[]; nextCursor: string | null }> {
+    return this.page({ 'players.userId': oid(userId), status: 'finished' }, limit, cursor);
+  }
+
+  /**
+   * Keyset pagination on `_id`.
+   *
+   * The sort is `startedAt: -1, _id: -1` to use `{ 'players.userId': 1, startedAt: -1 }`, the index
+   * `docs/09-database.md` calls *"the hottest query"* — but the *cursor* is the id alone, because
+   * `_id` is monotonic in creation time and a compound cursor would have to be encoded and parsed.
+   * The two agree except for games created in the same millisecond, where the id breaks the tie in
+   * the same direction the sort does.
+   */
+  private async page(
+    filter: Record<string, unknown>,
+    limit: number,
+    cursor?: string,
+  ): Promise<{ games: GameRecord[]; nextCursor: string | null }> {
+    const query = cursor === undefined ? filter : { ...filter, _id: { $lt: oid(cursor) } };
     const docs = await this.model
-      .find(filter)
+      .find(query)
       .sort({ startedAt: -1, _id: -1 })
       .limit(limit + 1)
       .lean<GameDoc[]>()
@@ -866,6 +927,19 @@ export class MongoStatsRepository implements StatsRepository {
         { upsert: true },
       )
       .exec();
+  }
+
+  async sampleUserIds(limit: number, after?: string): Promise<string[]> {
+    const filter: Record<string, unknown> = { scope: 'lifetime' };
+    if (after !== undefined) filter['userId'] = { $gt: oid(after) };
+    const docs = await this.stats
+      .find(filter)
+      .sort({ userId: 1 })
+      .limit(limit)
+      .select({ userId: 1 })
+      .lean<{ userId: ObjectId }[]>()
+      .exec();
+    return docs.map((doc) => doc.userId.toHexString());
   }
 }
 

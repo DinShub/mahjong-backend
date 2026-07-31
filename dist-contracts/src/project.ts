@@ -9,10 +9,20 @@
  * normal play and fatal in ranked play.
  *
  * A `null` viewer is a spectator: same treatment as a player who holds no seat.
+ *
+ * **[M5 addition] Why this lives in `contracts/` rather than in the engine.** It began in
+ * `engine/`, where it was only ever used on the way out of the server. M5's replay viewer needs it
+ * on the other side: `GET /replays/:gameId` serves the **unredacted** log of a finished game (once
+ * a game is over there is nothing left to hide, and the alternative is shipping five projections of
+ * the same log so the seat switcher has something to switch to), and the client redacts it locally
+ * to answer *"what did seat 2 see?"*. Re-declaring the rule in the frontend would put the one
+ * function that decides what is secret in two places; syncing it means the client redacts with the
+ * server's own code, drift-checked by CI like every other contract. It imports nothing but its
+ * siblings, so the move costs `contracts/` none of its isolation.
  */
 
-import type { GameEvent, Seat } from '@contracts/actions.js';
-import type { TileStr } from '@contracts/tiles.js';
+import type { GameEvent, Seat } from './actions.js';
+import type { TileStr } from './tiles.js';
 
 /** `null` = spectator. */
 export type Viewer = Seat | null;

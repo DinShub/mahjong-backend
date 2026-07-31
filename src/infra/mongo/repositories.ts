@@ -29,6 +29,7 @@ import type {
   UserRecord,
   UserSettings,
 } from './records.js';
+import type { RatedPlayer } from './rating.js';
 
 // ---------------------------------------------------------------------------
 // Tokens
@@ -121,8 +122,18 @@ export interface GamesRepository {
    *
    * Returns `false` when `ratingApplied` was already set — re-running recovery cannot
    * double-count a game.
+   *
+   * `rated` is `null` for a game that does not count towards ratings (any bot seat — see
+   * `rating.ts`), in which case the transaction still writes the stats and leaves every rating row
+   * untouched. The four current ratings are read *inside* the transaction and fed to the pure
+   * `rateGame()`, the same shape as `applyStatsDelta`: the arithmetic lives in one place and the
+   * repository only moves documents.
    */
-  finalise(finalisation: GameFinalisation, stats: readonly StatsDelta[]): Promise<boolean>;
+  finalise(
+    finalisation: GameFinalisation,
+    stats: readonly StatsDelta[],
+    rated: readonly RatedPlayer[] | null,
+  ): Promise<boolean>;
   /** A user's history, newest first. Cursor is the previous page's last game id. */
   listForUser(
     userId: string,
@@ -130,6 +141,18 @@ export interface GamesRepository {
     cursor?: string,
   ): Promise<{ games: GameRecord[]; nextCursor: string | null }>;
   countForUser(userId: string): Promise<number>;
+  /**
+   * The same page, restricted to `status: 'finished'` — the recompute job's input.
+   *
+   * Separate from {@link listForUser} because the two want opposite things: the history list shows
+   * an abandoned game because the player remembers playing it, and the stats pipeline must not
+   * count it because the incremental path never did.
+   */
+  listFinishedForUser(
+    userId: string,
+    limit: number,
+    cursor?: string,
+  ): Promise<{ games: GameRecord[]; nextCursor: string | null }>;
 }
 
 // ---------------------------------------------------------------------------
@@ -157,6 +180,14 @@ export interface StatsRepository {
   findRating(userId: string): Promise<RatingRecord | null>;
   /** Rebuild from scratch — `docs/09-database.md` → *"Stats pipeline"*, the cold path. Used by M5. */
   replaceStats(stats: PlayerStatsRecord): Promise<void>;
+  /**
+   * Users who have stats, for the nightly consistency check's *"random sample"*.
+   *
+   * `after` is a user id to start past, so a caller can walk the whole collection in pages without
+   * holding a cursor open — and, given a random starting id, gets a different slice each night
+   * without the store having to support `$sample`.
+   */
+  sampleUserIds(limit: number, after?: string): Promise<string[]>;
 }
 
 // ---------------------------------------------------------------------------

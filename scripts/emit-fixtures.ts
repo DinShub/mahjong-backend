@@ -34,6 +34,7 @@ import { fileURLToPath } from 'node:url';
 
 import { SEATS } from '@contracts/actions.js';
 import type { Action, GameEvent, Seat } from '@contracts/actions.js';
+import { project } from '@contracts/project.js';
 import type { PlayerView } from '@contracts/views.js';
 
 import {
@@ -41,7 +42,6 @@ import {
   buildPlayerView,
   createGameState,
   legalActions,
-  project,
   promptOptions,
   startHand,
   toWireAction,

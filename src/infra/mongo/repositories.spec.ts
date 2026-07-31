@@ -377,9 +377,11 @@ for (const implementation of IMPLEMENTATIONS) {
         afkTakeover: [false, false, false, false],
       };
 
-      expect(await games.finalise(finalisation, [newDelta(user.id)])).toBe(true);
+      // Three of the four seats are bots, so `rated` is `null` — open decision 5's *"never toward
+      // rating"*, applied where the decision is actually made rather than at the query.
+      expect(await games.finalise(finalisation, [newDelta(user.id)], null)).toBe(true);
       // `ratingApplied` is the idempotency guard: re-running recovery cannot double-count a game.
-      expect(await games.finalise(finalisation, [newDelta(user.id)])).toBe(false);
+      expect(await games.finalise(finalisation, [newDelta(user.id)], null)).toBe(false);
 
       const finished = await games.findById(game.id);
       expect(finished?.status).toBe('finished');
@@ -393,8 +395,70 @@ for (const implementation of IMPLEMENTATIONS) {
       expect(playerStats?.placements).toEqual([1, 0, 0, 0]);
       expect(playerStats?.wins).toBe(3);
       expect(playerStats?.winRate).toBeCloseTo(3 / 8);
-      // A rating row exists from the first game so M5's Glicko-2 has history to seed from.
-      expect((await stats.findRating(user.id))?.rating).toBe(1500);
+      // A game against bots leaves no rating row at all. Storing a defaulted one would put an
+      // unrated player and a player rated 1500 in the same state, which the ladder cannot undo.
+      expect(await stats.findRating(user.id)).toBeNull();
+    });
+
+    test('rates an all-human game inside the same transaction', async ({ games, stats, users }) => {
+      const seats = await Promise.all(
+        [0, 1, 2, 3].map((seat) =>
+          users.create({ displayName: `Rated ${String(seat)}`, isGuest: false }),
+        ),
+      );
+      const game = await games.create({
+        tableId: newObjectId(),
+        config: STANDARD_RULES,
+        length: 'hanchan',
+        seedHash: 'c'.repeat(64),
+        isPrivate: false,
+        players: seats.map((user) => ({
+          userId: user.id,
+          displayName: user.displayName,
+          avatarId: 'default',
+          isBot: false,
+          botLevel: null,
+          startingScore: 25_000,
+        })),
+      });
+      await games.appendHand(game.id, newHand(0));
+
+      const placements = [
+        { seat: 0 as const, place: 1 as const, finalScore: 41_000, netScore: 26 },
+        { seat: 1 as const, place: 2 as const, finalScore: 27_000, netScore: 2 },
+        { seat: 2 as const, place: 3 as const, finalScore: 20_000, netScore: -15 },
+        { seat: 3 as const, place: 4 as const, finalScore: 12_000, netScore: -33 },
+      ];
+      const applied = await games.finalise(
+        {
+          gameId: game.id,
+          seed: 'rated-seed',
+          placements,
+          endedAt: new Date(),
+          disconnects: [0, 0, 0, 0],
+          afkTakeover: [false, false, false, false],
+        },
+        seats.map((user) => newDelta(user.id)),
+        seats.map((user, seat) => ({
+          userId: user.id,
+          place: placements[seat]!.place,
+          netScore: placements[seat]!.netScore,
+        })),
+      );
+      expect(applied).toBe(true);
+
+      const ratings = await Promise.all(seats.map((user) => stats.findRating(user.id)));
+      for (const rating of ratings) {
+        expect(rating?.gamesRated).toBe(1);
+        // Every player starts at RD 350, which Glicko-2 shrinks on the first real result.
+        expect(rating?.rd).toBeLessThan(350);
+      }
+      expect(ratings[0]!.rating).toBeGreaterThan(1500);
+      expect(ratings[3]!.rating).toBeLessThan(1500);
+      // A level field is zero-sum *in total*. Not pairwise: the margin term is a `tanh` of the
+      // score gap, and 1st is further from 4th than it is from 2nd, so the individual moves differ.
+      const drift = ratings.reduce((sum, rating) => sum + (rating!.rating - 1500), 0);
+      expect(drift).toBeCloseTo(0, 6);
     });
 
     test('finds only recent in-progress games for recovery', async ({ games }) => {

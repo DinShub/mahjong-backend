@@ -1,15 +1,18 @@
 import { Module } from '@nestjs/common';
 
 import { GuestReaperService } from './guest-reaper.service.js';
+import { StatsRecomputeService } from './stats-recompute.service.js';
 
 /**
- * `docs/06-backend.md` §2 gives `users` a REST surface (`GET /users/me`, profiles, history); those
- * belong to M5, which is where `tasks/backlog.md` puts the stats they return. What M3 needs from
- * this module is the scheduled job that keeps the collection from filling up with abandoned
- * guests.
+ * `docs/06-backend.md` §2 gives `users` a REST surface (profiles, history). It arrived with M5 and
+ * lives in `StatsModule`, which owns the projections those routes return — putting them here would
+ * have split one service across two modules to satisfy a folder name.
+ *
+ * What stays here is the scheduled work: the guest reaper, and M5's nightly stats consistency
+ * check. Neither has a route, and both run on the same interval-not-cron reasoning.
  */
 @Module({
-  providers: [GuestReaperService],
-  exports: [GuestReaperService],
+  providers: [GuestReaperService, StatsRecomputeService],
+  exports: [GuestReaperService, StatsRecomputeService],
 })
 export class UsersModule {}

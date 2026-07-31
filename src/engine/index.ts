@@ -28,5 +28,4 @@ export * from './score/score.js';
 export * from './state.js';
 export * from './legal.js';
 export * from './apply.js';
-export * from './project.js';
 export * from './view.js';

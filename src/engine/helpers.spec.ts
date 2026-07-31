@@ -5,7 +5,7 @@ import { RED_TILE_IDS, tileIdToStr } from '@contracts/tiles.js';
 import { legalActions } from './legal.js';
 import { isKanMeld, isOpenMeld, meldKind, meldToWire } from './meld.js';
 import { parseHand } from './notation.js';
-import { disclosedTiles } from './project.js';
+import { disclosedTiles } from '@contracts/project.js';
 import {
   cloneCounts,
   countsEqual,

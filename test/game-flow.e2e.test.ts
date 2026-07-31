@@ -146,8 +146,21 @@ describe('four clients play a game (e2e)', () => {
       expect(stats?.games).toBe(1);
       expect(stats?.hands).toBe(game.hands.length);
       expect(stats?.placements.reduce((sum, count) => sum + count, 0)).toBe(1);
-      expect(store.ratings.get(client.userId)?.rating).toBe(1500);
+
+      // [M5] All four seats are human, so the game is rated and the numbers have moved off the
+      // 1500/350 start. Rated *at all* is the assertion; where each player landed is `rating.ts`'s
+      // business and is checked there against a fixed outcome rather than against a played game.
+      const rating = store.ratings.get(client.userId);
+      expect(rating?.gamesRated).toBe(1);
+      expect(rating?.rd).toBeLessThan(350);
+      expect(rating?.rating).not.toBe(1500);
     }
+    // Ratings are an exchange between the players of one game, not points minted by it.
+    const drift = clients.reduce(
+      (sum, client) => sum + ((store.ratings.get(client.userId)?.rating ?? 1500) - 1500),
+      0,
+    );
+    expect(drift).toBeCloseTo(0, 6);
 
     // The event log is bucketed and holds the seed — which is what crash recovery reads.
     const buckets = store.gameEvents.get(game.id) ?? [];

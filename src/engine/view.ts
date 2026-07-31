@@ -25,13 +25,13 @@ import type {
   Seat,
 } from '@contracts/actions.js';
 import type { TileKind, TileStr } from '@contracts/tiles.js';
+import type { Viewer } from '@contracts/project.js';
 import type { ConnectionState, PlayerView, PlayerViewSeat, Prompt } from '@contracts/views.js';
 
 import { legalActions } from './legal.js';
 import { meldToWire } from './meld.js';
 import { emptyCounts } from './parse/counts.js';
 import type { TileCounts } from './parse/counts.js';
-import type { Viewer } from './project.js';
 import { wallRemaining } from './state.js';
 import type { EngineAction, GameState, PlayerHand } from './state.js';
 import { doraIndicators } from './wall.js';

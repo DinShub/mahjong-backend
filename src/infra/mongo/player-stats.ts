@@ -14,7 +14,12 @@
  * twice.
  */
 
-import type { GameHandRecord, PlayerStatsRecord, StatsDelta } from './records.js';
+import type {
+  GameHandRecord,
+  GameRecord,
+  PlayerStatsRecord,
+  StatsDelta,
+} from './records.js';
 import type { GameLength, Placement, Seat } from '@contracts/actions.js';
 
 export function emptyStats(userId: string, now: Date): PlayerStatsRecord {
@@ -227,4 +232,150 @@ export function deriveStatsDeltas(source: StatsSource): StatsDelta[] {
   }
 
   return [...deltas.values()];
+}
+
+// ---------------------------------------------------------------------------
+// The cold path: rebuilding from `games.hands[]`
+// ---------------------------------------------------------------------------
+
+/**
+ * The stats input a finished game carries, or `null` if it is not one.
+ *
+ * The placements are reassembled from `games.players[]` rather than stored twice: `finalise()`
+ * writes them there, and a second copy is a second thing to keep in step.
+ */
+export function statsSourceOf(game: GameRecord): StatsSource | null {
+  if (game.status !== 'finished') return null;
+
+  const placements: Placement[] = [];
+  for (const [seat, player] of game.players.entries()) {
+    if (player.placement === null || player.finalScore === null || player.netScore === null) {
+      return null;
+    }
+    placements.push({
+      seat: seat as Seat,
+      place: player.placement,
+      finalScore: player.finalScore,
+      netScore: player.netScore,
+    });
+  }
+
+  return {
+    length: game.length,
+    hands: game.hands,
+    placements,
+    userIds: game.players.map((player) => player.userId),
+  };
+}
+
+/**
+ * Rebuild one player's lifetime stats from their finished games.
+ *
+ * `docs/09-database.md` → *"Stats pipeline"*, path 2: *"an offline job that rebuilds a user's
+ * `playerStats` from scratch by aggregating `games.hands[]`."*
+ *
+ * **It shares every line of arithmetic with the hot path.** `deriveStatsDeltas` and
+ * `applyStatsDelta` are the same functions the game-end transaction calls, applied to the same
+ * source, so a divergence between the two paths can only ever mean *the data changed* — a lost
+ * write, a hand appended after finalisation, a bug already fixed — and never *the two
+ * implementations disagree*, because there is only one. Two recompute paths that agreed by
+ * construction rather than by identity would make the nightly check a test of the check.
+ *
+ * Order-independent: `applyStatsDelta` recovers its running totals from the stored averages and
+ * counts, so games may arrive newest-first (which is how the index reads them) without changing the
+ * result.
+ */
+export function recomputeStats(
+  userId: string,
+  games: readonly GameRecord[],
+  now: Date,
+): PlayerStatsRecord {
+  let stats: PlayerStatsRecord | null = null;
+  for (const game of games) {
+    const source = statsSourceOf(game);
+    if (source === null) continue;
+    const delta = deriveStatsDeltas(source).find((entry) => entry.userId === userId);
+    if (delta === undefined) continue;
+    stats = applyStatsDelta(stats, delta, now);
+  }
+  return stats ?? emptyStats(userId, now);
+}
+
+// ---------------------------------------------------------------------------
+// The consistency check
+// ---------------------------------------------------------------------------
+
+export interface StatsDivergence {
+  field: string;
+  stored: number;
+  recomputed: number;
+}
+
+/**
+ * How close two stored rates must be to count as agreeing.
+ *
+ * The incremental path reaches a rate by a different sequence of floating-point operations from the
+ * recompute path — same arithmetic, different order — so exact equality would alarm on the last
+ * bit. Counters are integers and are compared exactly; only the derived rates get the tolerance.
+ */
+const RATE_TOLERANCE = 1e-9;
+
+const RATE_FIELDS = new Set([
+  'avgPlacement',
+  'winRate',
+  'dealInRate',
+  'riichiRate',
+  'riichiWinRate',
+  'callRate',
+  'avgWinPoints',
+  'avgDealInPoints',
+  'avgWinTurn',
+]);
+
+/**
+ * Compare a stored `playerStats` document against a rebuild of it.
+ *
+ * `docs/09-database.md`: *"Divergence between the two is logged as an alert."* An empty array means
+ * the two paths agree; anything else is the alert's payload, named field by field so the log says
+ * *what* drifted rather than that something did.
+ *
+ * `updatedAt` is not compared — the recompute stamps its own, and a timestamp that differs is the
+ * point of it rather than a fault.
+ */
+export function compareStats(
+  stored: PlayerStatsRecord | null,
+  recomputed: PlayerStatsRecord,
+): StatsDivergence[] {
+  const divergences: StatsDivergence[] = [];
+  const push = (field: string, a: number, b: number): void => {
+    const tolerance = RATE_FIELDS.has(field) ? RATE_TOLERANCE : 0;
+    if (Math.abs(a - b) > tolerance) divergences.push({ field, stored: a, recomputed: b });
+  };
+
+  if (stored === null) {
+    // No document at all is a divergence only if the rebuild found something to store.
+    if (recomputed.games > 0) {
+      divergences.push({ field: 'games', stored: 0, recomputed: recomputed.games });
+    }
+    return divergences;
+  }
+
+  for (const [field, value] of Object.entries(recomputed)) {
+    if (typeof value !== 'number') continue;
+    push(field, (stored as unknown as Record<string, number>)[field] ?? 0, value);
+  }
+
+  for (const [index, count] of recomputed.placements.entries()) {
+    push(`placements[${String(index)}]`, stored.placements[index] ?? 0, count);
+  }
+
+  const yakuIds = new Set([
+    ...Object.keys(stored.yakuCounts),
+    ...Object.keys(recomputed.yakuCounts),
+  ]);
+  for (const id of yakuIds) {
+    push(`yakuCounts.${id}`, stored.yakuCounts[id] ?? 0, recomputed.yakuCounts[id] ?? 0);
+  }
+
+  return divergences;
 }

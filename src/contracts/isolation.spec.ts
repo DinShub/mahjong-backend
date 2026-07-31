@@ -57,8 +57,13 @@ describe('contracts isolation', () => {
       // the frontend re-declares by hand is a shape that drifts.
       'auth.ts',
       'index.ts',
+      // [M5 addition] Moved here from `engine/`. The replay viewer redacts on the client — seat
+      // switching without a refetch — and the rule about what is secret must not exist twice.
+      'project.ts',
       'protocol.ts',
       'schemas.ts',
+      // [M5 addition] The HTTP contract for stats, history and replay. Same reason as `auth.ts`.
+      'stats.ts',
       'tiles.ts',
       'views.ts',
     ]);

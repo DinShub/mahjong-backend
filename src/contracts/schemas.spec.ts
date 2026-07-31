@@ -28,6 +28,13 @@ import type {
   TableCreatePayload,
 } from './protocol.js';
 import type {
+  GameHistoryPage,
+  GameSummary,
+  PlayerStatsView,
+  ReplayHandIndex,
+  ReplayLog,
+} from './stats.js';
+import type {
   changePasswordRequestSchema,
   loginRequestSchema,
   logoutRequestSchema,
@@ -50,8 +57,14 @@ import {
   clientActionSchema,
   gameActionPayloadSchema,
   gameEventSchema,
+  gameHistoryPageSchema,
+  gameHistoryQuerySchema,
+  gameSummarySchema,
   handshakeAuthSchema,
+  playerStatsViewSchema,
   playerViewSchema,
+  replayHandIndexSchema,
+  replayLogSchema,
   ruleConfigSchema,
   tableJoinPayloadSchema,
   tableStateSchema,
@@ -110,6 +123,19 @@ export type _Logout = Assert<
 export type _ChangePassword = Assert<
   MutuallyAssignable<z.infer<typeof changePasswordRequestSchema>, ChangePasswordRequest>
 >;
+export type _PlayerStatsView = Assert<
+  MutuallyAssignable<z.infer<typeof playerStatsViewSchema>, PlayerStatsView>
+>;
+export type _GameSummary = Assert<
+  MutuallyAssignable<z.infer<typeof gameSummarySchema>, GameSummary>
+>;
+export type _GameHistoryPage = Assert<
+  MutuallyAssignable<z.infer<typeof gameHistoryPageSchema>, GameHistoryPage>
+>;
+export type _ReplayHandIndex = Assert<
+  MutuallyAssignable<z.infer<typeof replayHandIndexSchema>, ReplayHandIndex>
+>;
+export type _ReplayLog = Assert<MutuallyAssignable<z.infer<typeof replayLogSchema>, ReplayLog>>;
 
 const TABLE_ID = '65a1b2c3d4e5f60718293a4b';
 const PROMPT_ID = '3f1c0a54-9d0e-4f5a-9c8e-2b7a1f0d6e34';
@@ -354,6 +380,129 @@ describe('views', () => {
       gameId: null,
     };
     expect(tableStateSchema.parse(table)).toEqual(table);
+  });
+});
+
+describe('stats, history and replay', () => {
+  it('accepts a stats document with a sparse yaku map', () => {
+    const stats: PlayerStatsView = {
+      userId: '65a1b2c3d4e5f60718293a4b',
+      games: 3,
+      hanchan: 2,
+      tonpuusen: 1,
+      placements: [1, 1, 1, 0],
+      avgPlacement: 2,
+      totalNetScore: 4.5,
+      busts: 0,
+      hands: 24,
+      wins: 5,
+      winRate: 5 / 24,
+      dealIns: 3,
+      dealInRate: 0.125,
+      tsumoWins: 2,
+      riichiDeclared: 7,
+      riichiRate: 7 / 24,
+      riichiWinRate: 3 / 7,
+      callRate: 0.25,
+      tenpaiAtDraw: 2,
+      drawsPlayed: 4,
+      avgWinPoints: 5200,
+      avgDealInPoints: 4800,
+      avgWinTurn: 11,
+      yakuCounts: { riichi: 7, tanyao: 2 },
+      yakumanCount: 0,
+      updatedAt: '2026-07-31T10:00:00.000Z',
+    };
+    expect(playerStatsViewSchema.parse(stats)).toEqual(stats);
+  });
+
+  it('accepts an in-progress game summary with no result yet', () => {
+    const summary: GameSummary = {
+      gameId: TABLE_ID,
+      status: 'in_progress',
+      length: 'hanchan',
+      isPrivate: false,
+      hands: 2,
+      players: [
+        {
+          seat: 0,
+          userId: '65a1b2c3d4e5f60718293a4c',
+          displayName: 'Player',
+          avatarId: 'a1',
+          isBot: false,
+          botLevel: null,
+          finalScore: null,
+          placement: null,
+          netScore: null,
+        },
+      ],
+      seat: 0,
+      seedHash: 'a'.repeat(64),
+      seed: null,
+      startedAt: '2026-07-31T10:00:00.000Z',
+      endedAt: null,
+      durationMs: null,
+    };
+    expect(gameSummarySchema.parse(summary)).toEqual(summary);
+  });
+
+  it('accepts an empty history page', () => {
+    const page: GameHistoryPage = { games: [], nextCursor: null, total: 0 };
+    expect(gameHistoryPageSchema.parse(page)).toEqual(page);
+  });
+
+  it('coerces the history query string', () => {
+    expect(gameHistoryQuerySchema.parse({ limit: '10' })).toEqual({ limit: 10 });
+    expect(gameHistoryQuerySchema.parse({})).toEqual({});
+    expect(gameHistoryQuerySchema.safeParse({ limit: '0' }).success).toBe(false);
+    expect(gameHistoryQuerySchema.safeParse({ limit: '500' }).success).toBe(false);
+    expect(gameHistoryQuerySchema.safeParse({ cursor: 'nope' }).success).toBe(false);
+  });
+
+  it('indexes a hand by its slice of the event array', () => {
+    const hand: ReplayHandIndex = {
+      index: 0,
+      round: 0,
+      kyoku: 1,
+      honba: 0,
+      dealer: 0,
+      result: 'tsumo',
+      startEvent: 1,
+      endEvent: 42,
+      scoreDeltas: [4000, -1300, -1300, -1300],
+      scoresAfter: [29_000, 23_700, 23_700, 23_700],
+      winners: [{ seat: 0, han: 3, fu: 30, points: 3900, yaku: ['riichi', 'menzen_tsumo'] }],
+    };
+    expect(replayHandIndexSchema.parse(hand)).toEqual(hand);
+  });
+
+  it('requires a replay log to carry the seed the game committed to', () => {
+    const log: Omit<ReplayLog, 'seed'> = {
+      gameId: TABLE_ID,
+      config: STANDARD_RULES,
+      length: 'hanchan',
+      players: ([0, 1, 2, 3] as Seat[]).map((seat) => ({
+        userId: null,
+        displayName: `Bot ${String(seat)}`,
+        avatarId: 'bot',
+        isBot: true,
+        botLevel: 'normal' as const,
+      })),
+      userIds: [null, null, null, null],
+      seedHash: 'a'.repeat(64),
+      placements: ([0, 1, 2, 3] as Seat[]).map((seat) => ({
+        seat,
+        place: (seat + 1) as 1 | 2 | 3 | 4,
+        finalScore: 25_000,
+        netScore: 0,
+      })),
+      hands: [],
+      events: [],
+      startedAt: '2026-07-31T10:00:00.000Z',
+      endedAt: '2026-07-31T10:40:00.000Z',
+    };
+    expect(replayLogSchema.safeParse(log).success).toBe(false);
+    expect(replayLogSchema.safeParse({ ...log, seed: 'deadbeef' }).success).toBe(true);
   });
 });
 
