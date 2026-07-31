@@ -109,6 +109,9 @@ export class TableService implements OnModuleDestroy {
     event: (tableId, message) => {
       this.wiring.sink.event(tableId, message);
     },
+    waits: (tableId, seat, payload) => {
+      this.wiring.sink.waits(tableId, seat, payload);
+    },
     promptCancelled: (tableId, seat, payload) => {
       this.wiring.sink.promptCancelled(tableId, seat, payload);
     },

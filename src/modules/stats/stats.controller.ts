@@ -15,6 +15,7 @@
 import {
   BadRequestException,
   Controller,
+  UnauthorizedException,
   ForbiddenException,
   Get,
   NotFoundException,
@@ -29,7 +30,7 @@ import type { FastifyReply } from 'fastify';
 import { gameHistoryQuerySchema } from '@contracts/schemas.js';
 import { GAME_HISTORY_PAGE_SIZE, ME } from '@contracts/stats.js';
 import type { GameHistoryPage, ReplayLog, StatsErrorCode, UserProfile } from '@contracts/stats.js';
-import { JwtAuthGuard } from '@modules/auth/jwt-auth.guard.js';
+import { JwtAuthGuard, OptionalJwtAuthGuard } from '@modules/auth/jwt-auth.guard.js';
 import type { AuthenticatedRequest } from '@modules/auth/jwt-auth.guard.js';
 
 import { StatsError, StatsService } from './stats.service.js';
@@ -75,13 +76,20 @@ export class StatsController {
    * Resolve the `:id` path segment, which may be the literal `me`.
    *
    * `me` without a token is a 401 rather than a 404: the id is well-formed, the caller simply has
-   * not said who they are.
+   * not said who they are. Reaching that branch needs `OptionalJwtAuthGuard` on the route —
+   * without it `request.user` is undefined even for a caller who sent a perfectly good token, and
+   * every `/users/me/...` request fails. That is exactly what shipped, because the only tests that
+   * exercised these paths went through the frontend's mock server, which answers any `:id`.
    */
   private resolveUserId(id: string, request: AuthenticatedRequest): string {
     if (id === ME) {
       const user = request.user;
-      if (user === undefined)
-        throw new BadRequestException({ code: 'BAD_REQUEST', message: 'me requires a token' });
+      if (user === undefined) {
+        throw new UnauthorizedException({
+          code: 'UNAUTHENTICATED',
+          message: 'me requires a token',
+        });
+      }
       return user.id;
     }
     if (!OBJECT_ID.test(id)) {
@@ -97,6 +105,7 @@ export class StatsController {
   }
 
   @Get('users/:id/profile')
+  @UseGuards(OptionalJwtAuthGuard)
   profile(@Param('id') id: string, @Req() request: AuthenticatedRequest): Promise<UserProfile> {
     return run(() => this.stats.profile(this.resolveUserId(id, request)));
   }
@@ -106,6 +115,7 @@ export class StatsController {
    * caller cannot ask for the whole collection in one request.
    */
   @Get('users/:id/games')
+  @UseGuards(OptionalJwtAuthGuard)
   games(
     @Param('id') id: string,
     @Query() query: unknown,

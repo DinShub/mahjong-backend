@@ -54,6 +54,7 @@ import {
   applyAction,
   buildPlayerView,
   createGameState,
+  seatWaits,
   finalPlacements,
   legalActions,
   promptOptions,
@@ -244,6 +245,8 @@ export class Table {
   private disposed = false;
 
   private seq = 0;
+  /** Last `game:waits` payload sent per seat, serialised, so only real changes go out. */
+  private readonly lastWaits: (string | null)[] = [null, null, null, null];
   private gameId: string | null = null;
 
   /** Per-hand accumulators for the `games.hands[]` entry. */
@@ -813,6 +816,30 @@ export class Table {
     }
     if (this.gameId !== null && (entries.length > 0 || action !== null)) {
       this.persistence.record(this.gameId, entries, action === null ? [] : [action]);
+    }
+    this.publishWaits();
+  }
+
+  /**
+   * Tell each seat what it is waiting on, when that has changed.
+   *
+   * Here rather than beside the prompt because a seat's waits are settled by its *own* action and
+   * have to survive until its next one: a prompt carries the state from before the action it is
+   * asking about, which is always one move stale. Emitting from `emit()` means it goes out with the
+   * events that caused it.
+   *
+   * Change-detected on the serialised value. A hanchan is ~70 discards and only the discarder's
+   * wait moves, so this suppresses roughly three quarters of the traffic it would otherwise make —
+   * and, more importantly, keeps a client from re-rendering the strip on every opponent's turn.
+   */
+  private publishWaits(): void {
+    if (this.state === null || this.state.phase === 'game-end') return;
+    for (const seat of SEATS) {
+      const waits = seatWaits(this.state, seat);
+      const encoded = JSON.stringify(waits);
+      if (this.lastWaits[seat] === encoded) continue;
+      this.lastWaits[seat] = encoded;
+      this.sink.waits(this.id, seat, { seq: this.seq, waits });
     }
   }
 

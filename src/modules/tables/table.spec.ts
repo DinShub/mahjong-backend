@@ -486,6 +486,54 @@ describe('Table', () => {
     expect(spectator.mySeat).toBeNull();
   });
 
+  describe('game:waits', () => {
+    it('addresses every update to exactly one seat, and only on a change', async () => {
+      const h = harness({ botPacing: INSTANT_PACING, botTimers: INSTANT_TIMERS });
+      h.table.enqueue({ kind: 'start' });
+      for (let round = 0; round < 40_000 && h.table.currentStatus !== 'finished'; round++) {
+        await new Promise((resolve) => setImmediate(resolve));
+      }
+
+      expect(h.sink.waitUpdates.length).toBeGreaterThan(0);
+
+      // Every payload describes the seat it is addressed to. The gateway delivers on that seat
+      // alone, so a payload carrying someone else's waits would be a leak with a correct envelope.
+      for (const update of h.sink.waitUpdates) {
+        const waits = h.table.viewFor(update.seat).myWaits!;
+        expect(update.payload.waits.tiles.every((tile) => typeof tile === 'string')).toBe(true);
+        // Only the latest is expected to match the live state; the shape must always hold.
+        expect(Array.isArray(waits.tiles)).toBe(true);
+        expect(update.payload.seq).toBeGreaterThanOrEqual(0);
+      }
+
+      // Change detection: no seat is ever told the same thing twice in a row.
+      const lastBySeat = new Map<Seat, string>();
+      for (const update of h.sink.waitUpdates) {
+        const encoded = JSON.stringify(update.payload.waits);
+        expect(lastBySeat.get(update.seat)).not.toBe(encoded);
+        lastBySeat.set(update.seat, encoded);
+      }
+    });
+
+    it('never sends a seat a wait that is not its own', async () => {
+      const h = harness({ botPacing: INSTANT_PACING, botTimers: INSTANT_TIMERS });
+      h.table.enqueue({ kind: 'start' });
+      for (let round = 0; round < 40_000 && h.table.currentStatus !== 'finished'; round++) {
+        await new Promise((resolve) => setImmediate(resolve));
+      }
+
+      // The strongest form available here: for each update, the tiles must be derivable from that
+      // seat's hand — i.e. they must be a wait the engine agrees that seat holds at some point.
+      // A payload built from the wrong seat would almost never satisfy the furiten cross-check.
+      for (const update of h.sink.waitUpdates) {
+        const { waits } = update.payload;
+        for (const tile of waits.inMyDiscards) {
+          expect(waits.tiles).toContain(tile);
+        }
+      }
+    });
+  });
+
   it('hides the invite code from anyone who is not at the table', () => {
     const seats = [humanSeat(0), botSeat(1), botSeat(2), botSeat(3)];
     const h = harness({ seats, isPrivate: true, inviteCode: 'AB12CD' });

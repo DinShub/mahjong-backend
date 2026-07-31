@@ -244,6 +244,19 @@ function ankanAllowedInRiichi(state: GameState, seat: Seat, kind: TileKind): boo
   return true;
 }
 
+/**
+ * The waits of the seat's 13-tile form, whether or not it is holding a draw.
+ *
+ * `handWaits` answers for the hand exactly as it stands, so a seat holding 14 tiles gets `[]` —
+ * correct, because a 15-tile hand completes nothing. What a player means by *"what am I waiting
+ * on"* is the 13-tile question, and between drawing and discarding the honest answer is the wait
+ * they keep by tsumogiri. That is what the view reports, and it is why the display does not blink
+ * out for the seconds a player spends deciding.
+ */
+export function tenpaiWaits(hand: PlayerHand): TileKind[] {
+  return hand.drawn === null ? handWaits(hand) : handWaitsWithout(hand, hand.drawn);
+}
+
 /** Waits of the hand with `tile` removed — the 13-tile form while holding a draw. */
 function handWaitsWithout(hand: PlayerHand, tile: TileId): TileKind[] {
   const counts = toCounts(hand.concealed);

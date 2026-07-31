@@ -15,7 +15,13 @@
  */
 
 import { SEATS } from '@contracts/actions.js';
-import { COPIES_PER_KIND, tileIdToStr, tileStrToKind } from '@contracts/tiles.js';
+import {
+  COPIES_PER_KIND,
+  kindOf,
+  kindToStr,
+  tileIdToStr,
+  tileStrToKind,
+} from '@contracts/tiles.js';
 import type {
   Action,
   ActionType,
@@ -26,14 +32,20 @@ import type {
 } from '@contracts/actions.js';
 import type { TileKind, TileStr } from '@contracts/tiles.js';
 import type { Viewer } from '@contracts/project.js';
-import type { ConnectionState, PlayerView, PlayerViewSeat, Prompt } from '@contracts/views.js';
+import type {
+  ConnectionState,
+  PlayerView,
+  PlayerViewSeat,
+  Prompt,
+  WaitView,
+} from '@contracts/views.js';
 
-import { legalActions } from './legal.js';
+import { isFuriten, legalActions, tenpaiWaits } from './legal.js';
 import { meldToWire } from './meld.js';
 import { emptyCounts } from './parse/counts.js';
 import type { TileCounts } from './parse/counts.js';
-import { wallRemaining } from './state.js';
-import type { EngineAction, GameState, PlayerHand } from './state.js';
+import { handOf, wallRemaining } from './state.js';
+import type { Discard, EngineAction, GameState, PlayerHand } from './state.js';
 import { doraIndicators } from './wall.js';
 
 /**
@@ -138,6 +150,27 @@ export function buildPlayerView(state: GameState, viewer: Viewer, meta: ViewMeta
     turn: state.turn,
     pendingPrompt: meta.prompt ?? null,
     lastEventSeq: meta.seq,
+    myWaits: viewer === null ? null : seatWaits(state, viewer),
+  };
+}
+
+/**
+ * The viewer's own waits, and whether ron is blocked on them.
+ *
+ * `inMyDiscards` is recomputed here from the wait actually being reported rather than read off the
+ * hand's furiten flag, so the two always describe the same set of tiles. `furiten` *is* the hand's
+ * flag, because that is what governs ron — a seat can be furiten with an empty `inMyDiscards`
+ * (temporary furiten after passing on a win, or riichi furiten), and a UI that inferred the state
+ * from the discarded tiles alone would tell that player they may ron when they may not.
+ */
+export function seatWaits(state: GameState, viewer: Seat): WaitView {
+  const hand = handOf(state, viewer);
+  const kinds = tenpaiWaits(hand);
+  const discarded = new Set(hand.discards.map((discard: Discard) => kindOf(discard.tile)));
+  return {
+    tiles: kinds.map(kindToStr),
+    inMyDiscards: kinds.filter((kind) => discarded.has(kind)).map(kindToStr),
+    furiten: isFuriten(hand),
   };
 }
 

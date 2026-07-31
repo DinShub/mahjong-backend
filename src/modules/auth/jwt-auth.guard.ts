@@ -50,6 +50,36 @@ export class JwtAuthGuard implements CanActivate {
 }
 
 /**
+ * Same resolution, but a missing or bad token is not an error.
+ *
+ * For the reads that are public but personalisable: `docs/06-backend.md` §2 makes a profile and a
+ * game history public, and `contracts/stats.ts` lets `:id` be the literal `me`. Those two together
+ * need a request that *may* carry a token — {@link JwtAuthGuard} would reject the anonymous caller
+ * the route is meant to serve, and no guard at all leaves `request.user` undefined even when a
+ * perfectly good token was sent, which is what broke `/users/me/profile`.
+ *
+ * It never throws: an expired token on a public route means "anonymous", not 401. A route that
+ * genuinely requires identity says so with `JwtAuthGuard` instead.
+ */
+@Injectable()
+export class OptionalJwtAuthGuard implements CanActivate {
+  constructor(private readonly auth: AuthService) {}
+
+  async canActivate(context: ExecutionContext): Promise<boolean> {
+    const request = context.switchToHttp().getRequest<AuthenticatedRequest>();
+    const token = bearerToken(request.headers.authorization);
+    if (token === null) return true;
+    try {
+      const user = await this.auth.authenticate(token);
+      if (user !== null) request.user = user;
+    } catch {
+      // A token that cannot be resolved is the same as no token here.
+    }
+    return true;
+  }
+}
+
+/**
  * The socket half.
  *
  * The gateway calls {@link authenticateHandshake} from `handleConnection`, because Nest guards do

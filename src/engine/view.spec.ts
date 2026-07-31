@@ -300,3 +300,88 @@ describe('wire actions', () => {
     expect(resolveEngineAction(state, 0, { type: 'draw' }, legal)).toEqual({ type: 'draw' });
   });
 });
+
+/**
+ * The waits a player is shown.
+ *
+ * `docs/07-frontend.md` §1 puts this on the server — *"whether a wait exists … comes from the
+ * server"* — so these are the assertions standing between a player and a UI that tells them they
+ * can ron when they cannot.
+ */
+describe('myWaits', () => {
+  /** `123m456p789s11z` + `456s`: a shanpon on 1z/… no — a clean two-sided wait on 3s/6s. */
+  const RYANMEN = '123m456p45s11z999s';
+
+  it('is null for a spectator, who has no hand to wait with', () => {
+    const state = newGame('waits-spectator');
+    expect(viewFor(state, null).myWaits).toBeNull();
+  });
+
+  it('lists the tiles that complete the hand', () => {
+    const state = stackedGameFrom({ hands: [RYANMEN] });
+    const waits = viewFor(state, 0).myWaits!;
+    expect(waits.tiles).toEqual(['3s', '6s']);
+    expect(waits.furiten).toBe(false);
+    expect(waits.inMyDiscards).toEqual([]);
+  });
+
+  it('is empty when the hand is not tenpai', () => {
+    // Thirteen isolated tiles: too few yaochuu for kokushi, no pairs for chiitoi, nothing
+    // approaching four sets. (A near-kokushi hand looks not-tenpai and is not — it waits on the
+    // one honour it lacks, which is how the first draft of this test fooled itself.)
+    const state = stackedGameFrom({ hands: ['147m147p147s1234z'] });
+    const waits = viewFor(state, 0).myWaits!;
+    expect(waits.tiles).toEqual([]);
+    expect(waits.furiten).toBe(false);
+  });
+
+  it('answers the 13-tile question while the seat is holding a draw', () => {
+    // Between drawing and discarding the hand is 14 tiles and completes nothing; the useful
+    // answer is the wait kept by tsumogiri, and it must not blink out while the player thinks.
+    const state = stackedGameFrom({ hands: [RYANMEN], draws: '1z' });
+    applyAction(state, 0, { type: 'draw' });
+    expect(handOf(state, 0).drawn).not.toBeNull();
+    expect(viewFor(state, 0).myWaits!.tiles).toEqual(['3s', '6s']);
+  });
+
+  it('marks the waits it has already discarded, and reports furiten', () => {
+    const state = stackedGameFrom({ hands: [RYANMEN], draws: '3s 1m' });
+    // Draw one of my own winning tiles and throw it: that is furiten, permanently.
+    applyAction(state, 0, { type: 'draw' });
+    applyAction(state, 0, { type: 'discard', tile: tiles('3s')[0]! });
+
+    const waits = viewFor(state, 0).myWaits!;
+    expect(waits.tiles).toEqual(['3s', '6s']);
+    expect(waits.inMyDiscards).toEqual(['3s']);
+    // Furiten is a property of the hand: ron is blocked on 6s too, not only on the tile thrown.
+    expect(waits.furiten).toBe(true);
+  });
+
+  it('reports furiten even when no wait is in the pond', () => {
+    // Temporary furiten — passing on a ron — blocks the same way and leaves the pond innocent.
+    const state = stackedGameFrom({ hands: [RYANMEN] });
+    handOf(state, 0).isTemporaryFuriten = true;
+
+    const waits = viewFor(state, 0).myWaits!;
+    expect(waits.inMyDiscards).toEqual([]);
+    expect(waits.furiten).toBe(true);
+  });
+
+  it('never reports a wait the engine would refuse to pay', () => {
+    // The property that matters: whatever is displayed, `legalActions` must agree that ron is or
+    // is not available. Play a hand out and check the two never disagree about furiten.
+    const state = newGame('waits-agree');
+    for (let turn = 0; turn < 40 && state.phase !== 'hand-end'; turn++) {
+      for (const seat of SEATS) {
+        const waits = viewFor(state, seat).myWaits!;
+        const hand = handOf(state, seat);
+        expect(waits.furiten).toBe(hand.isFuriten || hand.isTemporaryFuriten);
+        // Everything listed as discarded really is in this seat's own pond.
+        for (const tile of waits.inMyDiscards) {
+          expect(hand.discards.some((discard) => tileIdToStr(discard.tile) === tile)).toBe(true);
+        }
+      }
+      playTurn(state);
+    }
+  });
+});

@@ -20,6 +20,7 @@ import type { GameEvent, Seat } from '@contracts/actions.js';
 import type {
   GameEndedPayload,
   GamePromptCancelledPayload,
+  GameWaitsPayload,
   GameStartedPayload,
   PlayerAfkPayload,
   PlayerConnectionPayload,
@@ -52,6 +53,12 @@ export interface TableSink {
    */
   promptCancelled(tableId: string, seat: Seat, payload: GamePromptCancelledPayload): void;
 
+  /**
+   * **[M5]** One seat's own waits changed. Delivered to that seat and to nobody else — see
+   * `'game:waits'` in `contracts/protocol.ts`.
+   */
+  waits(tableId: string, seat: Seat, payload: GameWaitsPayload): void;
+
   ended(tableId: string, payload: GameEndedPayload): void;
 
   connection(
@@ -78,6 +85,7 @@ export const NULL_SINK: TableSink = Object.freeze({
   started: () => undefined,
   event: () => undefined,
   promptCancelled: () => undefined,
+  waits: () => undefined,
   ended: () => undefined,
   connection: () => undefined,
   afk: () => undefined,
@@ -93,6 +101,7 @@ export class RecordingSink implements TableSink {
   readonly starts: GameStartedPayload[] = [];
   readonly events: { seq: number; ts: number; event: GameEvent }[] = [];
   readonly cancellations: { seat: Seat; payload: GamePromptCancelledPayload }[] = [];
+  readonly waitUpdates: { seat: Seat; payload: GameWaitsPayload }[] = [];
   readonly ends: GameEndedPayload[] = [];
   readonly connections: { kind: string; payload: PlayerConnectionPayload }[] = [];
   readonly afks: PlayerAfkPayload[] = [];
@@ -106,6 +115,9 @@ export class RecordingSink implements TableSink {
   }
   event(_tableId: string, message: { seq: number; ts: number; event: GameEvent }): void {
     this.events.push(message);
+  }
+  waits(_tableId: string, seat: Seat, payload: GameWaitsPayload): void {
+    this.waitUpdates.push({ seat, payload });
   }
   promptCancelled(_tableId: string, seat: Seat, payload: GamePromptCancelledPayload): void {
     this.cancellations.push({ seat, payload });

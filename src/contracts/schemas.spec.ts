@@ -353,6 +353,7 @@ describe('views', () => {
       turn: 0,
       pendingPrompt: null,
       lastEventSeq: 1,
+      myWaits: null,
     };
     expect(playerViewSchema.parse(view)).toEqual(view);
   });

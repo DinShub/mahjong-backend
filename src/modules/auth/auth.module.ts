@@ -3,7 +3,7 @@ import { JwtModule } from '@nestjs/jwt';
 
 import { AuthController } from './auth.controller.js';
 import { AuthService } from './auth.service.js';
-import { JwtAuthGuard, WsJwtGuard } from './jwt-auth.guard.js';
+import { JwtAuthGuard, OptionalJwtAuthGuard, WsJwtGuard } from './jwt-auth.guard.js';
 import { TokensService } from './tokens.service.js';
 
 /**
@@ -17,7 +17,7 @@ import { TokensService } from './tokens.service.js';
 @Module({
   imports: [JwtModule.register({})],
   controllers: [AuthController],
-  providers: [AuthService, TokensService, JwtAuthGuard, WsJwtGuard],
-  exports: [AuthService, TokensService, JwtAuthGuard, WsJwtGuard],
+  providers: [AuthService, TokensService, JwtAuthGuard, OptionalJwtAuthGuard, WsJwtGuard],
+  exports: [AuthService, TokensService, JwtAuthGuard, OptionalJwtAuthGuard, WsJwtGuard],
 })
 export class AuthModule {}

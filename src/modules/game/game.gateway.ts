@@ -43,6 +43,7 @@ import type {
   GameActionPayload,
   GameEndedPayload,
   GamePromptCancelledPayload,
+  GameWaitsPayload,
   GameResyncPayload,
   GameStampPayload,
   GameStartedPayload,
@@ -529,6 +530,24 @@ export class GameGateway
   promptCancelled(tableId: string, seat: Seat, payload: GamePromptCancelledPayload): void {
     for (const session of this.sockets.atTable(tableId)) {
       if (session.seat === seat) session.socket.emit('game:promptCancelled', payload);
+    }
+  }
+
+  /**
+   * **[M5]** A seat's own waits, to that seat only.
+   *
+   * `session.seat === seat` is the whole redaction rule for this event, and it is the same test
+   * `promptCancelled` uses. A seat's waits follow from its concealed hand, so broadcasting them
+   * would hand every opponent the shape of a hand they are supposed to be reading — the one leak
+   * `PlayerView` is otherwise built to make impossible.
+   *
+   * A spectator watching a seat gets nothing: `session.seat` is `null` for them, so the comparison
+   * is false, and that is deliberate — `tasks/backlog.md` decision 2 allows no live spectating of
+   * hidden information.
+   */
+  waits(tableId: string, seat: Seat, payload: GameWaitsPayload): void {
+    for (const session of this.sockets.atTable(tableId)) {
+      if (session.seat === seat) session.socket.emit('game:waits', payload);
     }
   }
 
