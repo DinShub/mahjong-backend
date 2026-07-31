@@ -216,7 +216,31 @@ describe('four clients play a game (e2e)', () => {
     expect(snapshot.view.tableId).toBe(tableId);
     expect(snapshot.view.mySeat).toBe(1);
     expect(snapshot.view.players[1]?.hand).not.toBeNull();
-    expect(snapshot.view.players[0]?.hand).toBeNull();
+
+    /**
+     * Every seat but the asker is concealed — **unless** it was revealed at an exhaustive draw,
+     * which `engine/view.ts` does for the seats that declared tenpai.
+     *
+     * This resynced after the game ended, so whether any hand is face up depends on how the last
+     * kyoku happened to finish. Asserting a flat `toBeNull()` therefore passed on most seeds and
+     * failed on the ones ending in an exhaustive draw with that seat tenpai — the nightly caught it
+     * on 2026-07-31. A hidden-information assertion that fails at random is worse than none: it
+     * gets rerun until it goes green, and a real leak goes green with it. The rule the engine
+     * actually implements is the one stated here, and `isTenpaiRevealed` is what says which case a
+     * given run is in.
+     */
+    for (const seat of [0, 2, 3] as const) {
+      const other = snapshot.view.players[seat]!;
+      if (other.isTenpaiRevealed) {
+        expect(
+          other.hand,
+          `seat ${String(seat)} was revealed and should carry its tiles`,
+        ).not.toBeNull();
+      } else {
+        expect(other.hand, `seat ${String(seat)} is concealed and must not carry tiles`).toBeNull();
+      }
+    }
+
     expect(JSON.stringify(snapshot.view)).not.toContain(client.ended!.seed);
   });
 });
