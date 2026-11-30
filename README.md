@@ -1,5 +1,13 @@
 # mahjong-backend
 
+> [!WARNING]
+> **Retired 2026-11.** The project is now a single-player trainer that runs entirely in the browser.
+> The engine, the bots, the conformance gate and the soak now live in
+> [**mahjong-frontend**](https://github.com/DinShub/mahjong-frontend) (`src/engine/`, `src/bots/`).
+> This repository is frozen at tag
+> [`v1-multiplayer-final`](https://github.com/DinShub/mahjong-backend/releases/tag/v1-multiplayer-final)
+> and takes no further changes. The rest of this README describes the retired multiplayer server.
+
 NestJS (Fastify) API, socket gateway and — from M1 — the pure game engine for the Riichi Mahjong
 app. Its own git repository; the specs live in the parent `mahjong-app` repo under `docs/`.
 
